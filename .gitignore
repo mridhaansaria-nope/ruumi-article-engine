@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+.env.*
+*.key
+keys.txt
+*.pem
+data/
+runs/
+out/
+output/
+checkpoints/
+generated-docs/
+*.zip

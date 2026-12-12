@@ -1,0 +1,7 @@
+[project]
+name = "ruumi-seo-engine"
+version = "0.1.0"
+requires-python = ">=3.14"
+
+[project.scripts]
+ruumi-seo = "ruumi_seo_engine.cli:main"
