@@ -2,6 +2,10 @@ import json
 import re
 import urllib.request
 import urllib.error
+import urllib.parse
+import time
+import os
+import tempfile
 from pathlib import Path
 from typing import Protocol
 from .pipeline import filter_approved_clusters, valid_category
@@ -96,6 +100,10 @@ class DisabledLiveProvider:
         raise PermissionError("Live providers are disabled")
 
 
+class RetryableProviderError(RuntimeError):
+    pass
+
+
 def _parse_api_key_line(line):
     line = line.strip()
     if not line or line.startswith("#") or line.casefold() == "api_key":
@@ -135,8 +143,7 @@ def load_first_api_key(path):
 
 
 class DahlProvider:
-    # shortcut: provider pricing is unknown, configure a real estimate before relying on cost limits.
-    estimated_cost_usd = 0.0
+    estimated_cost_usd = None
 
     def __init__(self, api_key=None, base_url="https://inference.dahl.global/v1", model=None, api_keys=None, max_key_rotations=0, user_agent="curl/8.5.0"):
         keys = list(api_keys) if api_keys is not None else ([api_key] if api_key is not None else [])
@@ -146,6 +153,11 @@ class DahlProvider:
             raise ValueError("max_key_rotations must be non-negative")
         if not isinstance(user_agent, str) or not user_agent.strip():
             raise ValueError("user_agent must be a non-empty string")
+        parsed_url = urllib.parse.urlsplit(base_url)
+        if parsed_url.scheme != "https" and not (parsed_url.scheme == "http" and parsed_url.hostname in {"localhost", "127.0.0.1", "::1"}):
+            raise ValueError("base_url must use HTTPS (HTTP is allowed only for loopback development)")
+        if not parsed_url.netloc or parsed_url.username or parsed_url.password:
+            raise ValueError("invalid base_url")
         self._keys = tuple(keys)
         self._key_index = 0
         self._rotations_used = 0
@@ -186,15 +198,24 @@ class DahlProvider:
         )
         try:
             with urllib.request.urlopen(request, timeout=120) as response:
-                raw = response.read().decode("utf-8")
+                raw = response.read(10_000_001)
+            if len(raw) > 10_000_000:
+                raise ValueError("Provider response too large")
+            raw = raw.decode("utf-8")
             if any(key in raw for key in self._keys):
                 raise ValueError("Provider response contained sensitive data")
             return json.loads(raw)
         except urllib.error.HTTPError as exc:
-            if exc.code in (401, 403, 429):
+            if exc.code in (401, 403):
                 raise PermissionError(f"Dahl HTTP {exc.code}") from None
-            raise RuntimeError(f"Dahl HTTP {exc.code}") from None
-        except (urllib.error.URLError, ValueError, UnicodeError):
+            if exc.code in (408, 425, 429, 500, 502, 503, 504):
+                raise RetryableProviderError(f"Dahl HTTP {exc.code}") from None
+            if exc.code == 400:
+                raise RuntimeError("Dahl HTTP 400") from None
+            raise ValueError(f"Dahl HTTP {exc.code}") from None
+        except urllib.error.URLError:
+            raise RetryableProviderError("Dahl network request failed") from None
+        except (ValueError, UnicodeError):
             raise ValueError("Dahl request or response failed") from None
 
     def list_models(self):
@@ -331,10 +352,34 @@ class CheckpointStore:
             return [json.loads(line) for line in f if line.strip()]
 
 
+class BatchLock:
+    def __init__(self, path):
+        self.path = path
+        self.file = None
+
+    def __enter__(self):
+        try:
+            self.file = self.path.open("x", encoding="utf-8")
+        except FileExistsError:
+            raise RuntimeError("output directory is locked by another or previous run") from None
+        self.file.write(str(os.getpid()))
+        self.file.flush()
+        return self
+
+    def __exit__(self, *_):
+        self.file.close()
+        self.path.unlink()
+
+
 def generate_batch(clusters, out_dir, config, provider=None, resume=False):
     provider = provider or MockContentProvider()
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
+    with BatchLock(out / ".batch.lock"):
+        return _generate_batch_locked(clusters, out, config, provider, resume)
+
+
+def _generate_batch_locked(clusters, out, config, provider, resume):
     store = CheckpointStore(out / "checkpoint.jsonl")
     if not resume and store.path.exists():
         raise FileExistsError("checkpoint exists; use resume or a new output directory")
@@ -350,7 +395,8 @@ def generate_batch(clusters, out_dir, config, provider=None, resume=False):
             validate_article(article, cluster.get("primary_keyword_override") or cluster.get("primary_keyword") or cluster["representative_keyword"], config.locales, config.category_allowlist, config.body_format, strict_humanizer=config.strict_humanizer)
     done = {e["cluster_id"] for e in events if e["status"] == "completed"}
     articles = [e["article"] for e in events if e["status"] == "completed"]
-    cost = sum(e["estimated_cost_usd"] for e in events)
+    known_costs = [e.get("estimated_cost_usd") for e in events]
+    cost = sum(value for value in known_costs if isinstance(value, (int, float)))
     attempts = {}
     for e in events:
         attempts[e["cluster_id"]] = max(attempts.get(e["cluster_id"], 0), e["attempts"])
@@ -361,13 +407,14 @@ def generate_batch(clusters, out_dir, config, provider=None, resume=False):
         if len(articles) >= config.max_articles:
             break
         estimate = provider.estimated_cost_usd
-        if not isinstance(estimate, (int, float)) or not 0 <= estimate <= config.max_cost_usd - cost:
+        if estimate is not None and (not isinstance(estimate, (int, float)) or not 0 <= estimate <= config.max_cost_usd - cost):
             break
         while attempts.get(cid, 0) < config.max_retries + 1:
             attempts[cid] = attempts.get(cid, 0) + 1
-            if cost + estimate > config.max_cost_usd:
+            if estimate is not None and cost + estimate > config.max_cost_usd:
                 break
-            cost += estimate
+            if estimate is not None:
+                cost += estimate
             event = dict(cluster_id=cid, attempts=attempts[cid], estimated_cost_usd=estimate)
             try:
                 article = provider.generate(cluster, config)
@@ -376,12 +423,31 @@ def generate_batch(clusters, out_dir, config, provider=None, resume=False):
                 store.append({**event, "status": "failed", "error": str(exc)})
                 if isinstance(exc, PermissionError):
                     break
+                if not isinstance(exc, RetryableProviderError):
+                    break
+                if attempts[cid] < config.max_retries + 1:
+                    time.sleep(min(0.25 * (2 ** (attempts[cid] - 1)), 2.0))
                 continue
             store.append({**event, "status": "completed", "article": article})
             articles.append(article)
             break
-    (out / "articles.json").write_text(json.dumps(articles, ensure_ascii=False, indent=2), encoding="utf-8")
-    (out / "articles.ndjson").write_text("".join(json.dumps(a, ensure_ascii=False) + "\n" for a in articles), encoding="utf-8")
-    report = {"articles": len(articles), "estimated_cost_usd": cost, "auto_publish": False, "checkpoint": str(store.path)}
-    (out / "run_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    _atomic_write(out / "articles.json", json.dumps(articles, ensure_ascii=False, indent=2))
+    _atomic_write(out / "articles.ndjson", "".join(json.dumps(a, ensure_ascii=False) + "\n" for a in articles))
+    report = {"articles": len(articles), "estimated_cost_usd": cost if provider.estimated_cost_usd is not None and all(e.get("estimated_cost_usd") is not None for e in store.load()) else None, "auto_publish": False, "checkpoint": str(store.path)}
+    _atomic_write(out / "run_report.json", json.dumps(report, indent=2))
     return report
+
+
+def _atomic_write(path, content):
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, prefix=path.name + ".", suffix=".tmp", delete=False) as f:
+            temporary = Path(f.name)
+            f.write(content)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temporary, path)
+    except BaseException:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+        raise

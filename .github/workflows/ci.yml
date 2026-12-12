@@ -1,0 +1,35 @@
+name: Python CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Install delivery extra
+        run: python -m pip install -e ".[delivery]"
+      - name: Run test suite
+        run: PYTHONPATH=src python -m unittest discover -s tests -v
+      - name: Run offline example
+        run: |
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          mkdir -p "$tmp/demo"
+          printf 'keyword\nrental deposit guide malaysia\n' > "$tmp/demo/input.csv"
+          PYTHONPATH=src python -m ruumi_seo_engine ingest "$tmp/demo/input.csv" "$tmp/demo/keywords.normalized.csv"
+          PYTHONPATH=src python -m ruumi_seo_engine cluster "$tmp/demo/keywords.normalized.csv" "$tmp/demo/clusters"
+          python - "$tmp/demo/clusters/clusters.review.csv" "$tmp/demo/decisions.json" <<'PY'
+          import csv, json, sys
+          with open(sys.argv[1], newline="", encoding="utf-8") as f:
+              row = next(csv.DictReader(f))
+          category = json.load(open("examples/allowlist.json", encoding="utf-8"))[0]
+          json.dump({row["cluster_id"]: {"review_status": "approved", "reviewed_by": "CI", "category_id": category}}, open(sys.argv[2], "w", encoding="utf-8"))
+          PY
+          PYTHONPATH=src python -m ruumi_seo_engine review-check "$tmp/demo/clusters/clusters.review.csv" "$tmp/demo/decisions.json" examples/allowlist.json "$tmp/demo/approved.csv"
+          PYTHONPATH=src python -m ruumi_seo_engine generate "$tmp/demo/approved.csv" "$tmp/demo/output" examples/allowlist.json --clustered "$tmp/demo/clusters/keywords.clustered.csv" --max-articles 1

@@ -2,7 +2,7 @@
 
 A human-reviewed CLI workflow for importing keyword CSVs, clustering intent, approving article ideas, and generating multilingual drafts in English (`en`), Malay (`bm`), and Chinese (`zh`).
 
-**This is an editorial batch tool, not an autonomous publishing system.** Fact-checking, illustration generation, WebP conversion, and ZIP delivery are separate operator tasks. Passing validation proves structural compliance, not accuracy or publication readiness.
+**This is an editorial batch tool, not an autonomous publishing system.** Fact-checking, illustration generation, WebP conversion and visual review remain operator tasks. A separate delivery command checks package and ZIP consistency, but passing validation proves neither accuracy nor publication readiness.
 
 ## Documentation
 
@@ -14,10 +14,11 @@ A human-reviewed CLI workflow for importing keyword CSVs, clustering intent, app
 ## Requirements
 
 - Python **3.14+**, as declared in `pyproject.toml`.
-- The engine and tests use the Python standard library; no external runtime dependency is required.
+- The ingestion, clustering, generation and article-validation core uses only the Python standard library.
+- Delivery validation requires Pillow to decode and verify WebP images. Install it with `python -m pip install -e '.[delivery]'` or install Pillow separately.
 - Live generation requires an authorized provider account. The default provider is an **offline mock**, not production content.
 - Illustrations are created manually through an authorized, signed-in Gemini tab in Orca. The CLI does not automate the browser or generate images.
-- Image conversion requires a separate image-processing tool; WebP packaging is not built into the engine.
+- Image conversion requires a separate image-processing tool; WebP packaging is not built into the engine. The delivery validator checks an existing package/ZIP, but does not create it.
 
 Run from the repository root:
 
@@ -56,6 +57,6 @@ PYTHONPATH=src python3 -m ruumi_seo_engine generate \
 
 CSV → select relevant keywords → review topics, audience, category and format → user approval → engine generation → factual and translation review → Gemini illustrations through Orca → compressed 1520×640 WebP → article JSON and manifest → ZIP verification → delivery, **without automatic CMS publishing**.
 
-Known implementation gaps are documented in the engineering review, including editorial brief fields not reaching the model prompt. Do not assume every approved instruction is enforced automatically.
+Approved `topic_candidate` and `editorial_notes` are passed to live generation as editorial model input, not enforced policy. See the engineering review for remaining gaps and the CLI guide for delivery validation.
 
 This repository excludes credentials, private keyword datasets, client articles, generated images, and batch logs. Example category UUIDs are synthetic and must not be treated as production CMS categories.

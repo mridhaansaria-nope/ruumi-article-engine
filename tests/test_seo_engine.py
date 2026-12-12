@@ -4,6 +4,7 @@ import json
 import tempfile
 import tracemalloc
 import io
+import zipfile
 from unittest.mock import patch
 from urllib.error import HTTPError
 from pathlib import Path
@@ -210,6 +211,75 @@ class PipelineTests(unittest.TestCase):
 
 
 class BatchTests(unittest.TestCase):
+    def test_output_lock_contention_preserves_lock_owner_file(self):
+        from ruumi_seo_engine.engine import BatchLock
+        with tempfile.TemporaryDirectory() as d:
+            lock = Path(d) / ".batch.lock"
+            lock.write_text("other process", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "locked"):
+                with BatchLock(lock): pass
+            self.assertEqual(lock.read_text(encoding="utf-8"), "other process")
+
+    def test_atomic_output_replacement_preserves_previous_on_replace_error(self):
+        from ruumi_seo_engine.engine import _atomic_write
+        with tempfile.TemporaryDirectory() as d:
+            target = Path(d) / "articles.json"
+            target.write_text("old", encoding="utf-8")
+            with patch("ruumi_seo_engine.engine.os.replace", side_effect=OSError("interrupted")):
+                with self.assertRaises(OSError): _atomic_write(target, "new")
+            self.assertEqual(target.read_text(encoding="utf-8"), "old")
+            self.assertEqual(list(Path(d).glob("*.tmp")), [])
+
+    def test_delivery_validator_valid_and_rejects_mismatches(self):
+        from ruumi_seo_engine.delivery import validate_delivery
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / "pkg"; (root / "articles").mkdir(parents=True); (root / "images").mkdir()
+            cfg = EngineConfig(category_allowlist=(CATEGORY,))
+            article = {**MockContentProvider().generate({**cluster(), "primary_keyword_override": "rental deposit"}, cfg), "id": "12"}
+            # Minimal valid WebP fixture generated in-memory by the installed decoder.
+            from PIL import Image
+            img = Image.new("RGB", (1520, 640), "white"); img.save(root / "images/12.webp", "WEBP")
+            article["image"] = {"path": "images/12.webp", "paths": {loc: "images/12.webp" for loc in ("en", "bm", "zh")}, "alt": {loc: f"Alt {loc}" for loc in ("en", "bm", "zh")}, "width": 1520, "height": 640}
+            (root / "articles.json").write_text(json.dumps([article]), encoding="utf-8")
+            (root / "articles/12.json").write_text(json.dumps(article), encoding="utf-8")
+            (root / "manifest.json").write_text(json.dumps({"limitations": ["Source claims require human review."], "articles": [{"id": "12", "primary_keyword": "rental deposit", "category_status": "synthetic", "provenance": "human-reviewed draft", "sources": ["https://example.test/source"]}]}), encoding="utf-8")
+            files = ["articles.json", "articles/12.json", "images/12.webp", "manifest.json"]
+            allow = Path(d) / "allow.json"; allow.write_text(json.dumps([CATEGORY]), encoding="utf-8")
+            expected = Path(d) / "files.json"; expected.write_text(json.dumps(files), encoding="utf-8")
+            zpath = Path(d) / "delivery.zip"
+            def zip_package():
+                with zipfile.ZipFile(zpath, "w") as z:
+                    for name in files: z.write(root / name, name)
+            zip_package()
+            self.assertEqual(validate_delivery(root, zpath, allow, 1, expected)["articles"], 1)
+
+            corrupt = root / "images/12.webp"; original = corrupt.read_bytes(); corrupt.write_bytes(b"not webp")
+            zip_package()
+            with self.assertRaisesRegex(ValueError, "corrupt or invalid"):
+                validate_delivery(root, zpath, allow, 1, expected)
+            corrupt.write_bytes(original)
+
+            (root / "articles/12.json").write_text(json.dumps({**article, "title": {"en": "mismatch"}}), encoding="utf-8")
+            zip_package()
+            with self.assertRaisesRegex(ValueError, "mismatch"):
+                validate_delivery(root, zpath, allow, 1, expected)
+
+            (root / "articles/12.json").write_text(json.dumps(article), encoding="utf-8")
+            (root / "private.key").write_text("secret", encoding="utf-8")
+            files.append("private.key"); expected.write_text(json.dumps(files), encoding="utf-8"); zip_package()
+            with self.assertRaisesRegex(ValueError, "secret"):
+                validate_delivery(root, zpath, allow, 1, expected)
+
+            (root / "private.key").unlink(); files.pop(); expected.write_text(json.dumps(files), encoding="utf-8"); zip_package()
+            with zipfile.ZipFile(zpath, "a") as z: z.writestr("../escape", "bad")
+            with self.assertRaisesRegex(ValueError, "unsafe package path"):
+                validate_delivery(root, zpath, allow, 1, expected)
+
+            zip_package()
+            with zipfile.ZipFile(zpath, "a") as z: z.writestr("articles.json", "duplicate")
+            with self.assertRaisesRegex(ValueError, "unique"):
+                validate_delivery(root, zpath, allow, 1, expected)
+
     def test_resume_revalidates_and_override(self):
         with tempfile.TemporaryDirectory() as d:
             cfg = EngineConfig(category_allowlist=(CATEGORY,))
@@ -351,8 +421,8 @@ class DahlTests(unittest.TestCase):
         del article["categoryId"]
         completion = io.BytesIO(json.dumps({"choices": [{"message": {"content": json.dumps(article)}}]}).encode())
         err_401 = HTTPError("https://example.test", 401, secrets[0], {}, None)
-        err_429 = HTTPError("https://example.test", 429, secrets[1], {}, None)
-        with tempfile.TemporaryDirectory() as d, patch("urllib.request.urlopen", side_effect=[err_401, err_429, completion]) as call:
+        err_403 = HTTPError("https://example.test", 403, secrets[1], {}, None)
+        with tempfile.TemporaryDirectory() as d, patch("urllib.request.urlopen", side_effect=[err_401, err_403, completion]) as call:
             provider = DahlProvider(api_keys=secrets, model="test-model", max_key_rotations=2)
             result = generate_batch([cluster()], d, cfg, provider)
             self.assertEqual(result["articles"], 1)
@@ -367,8 +437,8 @@ class DahlTests(unittest.TestCase):
                 self.assertNotIn(s, repr(provider))
 
         err_401_b = HTTPError("https://example.test", 401, secrets[0], {}, None)
-        err_429_b = HTTPError("https://example.test", 429, secrets[1], {}, None)
-        with patch("urllib.request.urlopen", side_effect=[err_401_b, err_429_b]) as call:
+        err_403_b = HTTPError("https://example.test", 403, secrets[1], {}, None)
+        with patch("urllib.request.urlopen", side_effect=[err_401_b, err_403_b]) as call:
             provider = DahlProvider(api_keys=secrets, model="test-model", max_key_rotations=1)
             with self.assertRaises(PermissionError) as ctx:
                 provider.generate(cluster(), cfg)
@@ -471,7 +541,31 @@ class DahlTests(unittest.TestCase):
             validate_article(json.loads((Path(d) / "articles.json").read_text())[0], "rental deposit", cfg.locales, cfg.category_allowlist, cfg.body_format)
             for name in ("checkpoint.jsonl", "articles.json", "run_report.json"):
                 self.assertNotIn(secret, (Path(d) / name).read_text())
-            self.assertNotIn(secret, repr(provider))
+        self.assertNotIn(secret, repr(provider))
+
+    def test_dahl_retryable_failures_backoff_and_cost_unknown(self):
+        from ruumi_seo_engine.engine import DahlProvider, RetryableProviderError
+        cfg = EngineConfig(category_allowlist=(CATEGORY,), max_retries=1)
+        article = MockContentProvider().generate(cluster(), cfg)
+        del article["categoryId"]
+        completion = io.BytesIO(json.dumps({"choices": [{"message": {"content": json.dumps(article)}}]}).encode())
+        with tempfile.TemporaryDirectory() as d, patch("urllib.request.urlopen", side_effect=[HTTPError("https://example.test", 429, "rate limited", {}, None), completion]), patch("ruumi_seo_engine.engine.time.sleep") as sleep:
+            result = generate_batch([cluster()], d, cfg, DahlProvider("secret", model="test-model"))
+            self.assertEqual(result["articles"], 1)
+            sleep.assert_called_once_with(0.25)
+            self.assertIsNone(result["estimated_cost_usd"])
+            self.assertIsNone(CheckpointStore(Path(d) / "checkpoint.jsonl").load()[0].get("estimated_cost_usd"))
+
+    def test_dahl_endpoint_scheme_and_bounded_response(self):
+        from ruumi_seo_engine.engine import DahlProvider
+        for url in ("http://example.com/v1", "ftp://localhost/v1"):
+            with self.assertRaises(ValueError): DahlProvider("secret", base_url=url)
+        self.assertEqual(DahlProvider("secret", base_url="http://localhost:8000/v1").base_url, "http://localhost:8000/v1")
+        provider = DahlProvider("secret", model="test-model")
+        response = io.BytesIO(b"x" * 10_000_001)
+        with patch("urllib.request.urlopen", return_value=response):
+            with self.assertRaisesRegex(ValueError, "request or response failed"):
+                provider._request("/models")
 
     def test_dahl_anti_ai_prompt_and_second_pass_humanizer(self):
         from ruumi_seo_engine.engine import DahlProvider

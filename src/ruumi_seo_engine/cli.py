@@ -4,6 +4,7 @@ from pathlib import Path
 from .config import EngineConfig
 from .engine import CheckpointStore, DahlProvider, generate_batch, load_api_keys, validate_article
 from .pipeline import cluster_keywords, ingest_keywords, read_csv, review_clusters
+from .delivery import validate_delivery
 
 
 def _build_dahl_provider(args, parser, model=None):
@@ -25,6 +26,7 @@ def main():
         p.add_argument("--locales", default="en,bm,zh"); p.add_argument("--body-format", choices=("markdown", "plain", "html"), default="markdown"); p.add_argument("--strict-humanizer", action="store_true")
     p.add_argument("article"); p.add_argument("keyword"); p.add_argument("allowlist")
     p = subs.add_parser("status"); p.add_argument("checkpoint")
+    delivery = subs.add_parser("validate-delivery"); delivery.add_argument("package_dir"); delivery.add_argument("zip_file"); delivery.add_argument("allowlist"); delivery.add_argument("expected_files"); delivery.add_argument("--expected-count", type=int, required=True)
     models_p = subs.add_parser("dahl-models"); models_p.add_argument("--api-key-file", required=True); models_p.add_argument("--base-url", default="https://inference.dahl.global/v1")
     for p in (gen, models_p):
         p.add_argument("--max-key-rotations", type=int, default=0); p.add_argument("--key-offset", type=int, default=0)
@@ -49,5 +51,7 @@ def main():
     elif args.command == "validate":
         validate_article(json.loads(Path(args.article).read_text(encoding="utf-8")), args.keyword, tuple(s.strip() for s in args.locales.split(",")), json.loads(Path(args.allowlist).read_text(encoding="utf-8")), args.body_format, strict_humanizer=args.strict_humanizer)
         print("valid")
+    elif args.command == "validate-delivery":
+        print(json.dumps(validate_delivery(args.package_dir, args.zip_file, args.allowlist, args.expected_count, args.expected_files)))
     elif args.command == "dahl-models": print(json.dumps(_build_dahl_provider(args, parser).list_models()))
     else: print(json.dumps(CheckpointStore(args.checkpoint).load()))

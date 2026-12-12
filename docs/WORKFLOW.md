@@ -28,7 +28,7 @@ output/articles.json
 
 Follow the [CLI guide](CLI.md). Generate articles through the SEO engine; **use Gemini only for illustrations**. Record provider, model and retry limits without credentials. Do not run two workers against the same output directory or browser tab.
 
-The current live prompt omits `editorial_notes` and `topic_candidate`. Saving a detailed brief does not mean the model received it. Verify generated scope explicitly; addressing prompt propagation is a priority engineering gap.
+Approved `editorial_notes` and `topic_candidate` reach live generation as editorial model input. They are untrusted content, not an enforcement boundary; verify generated scope and all safety constraints explicitly.
 
 When delegating, provide the exact batch directory, scope, output contract and secret-handling restrictions. A subagent's final message or harness `completed` status does not prove engine success. Inspect checkpoints and files. If a worker goes off-task, stop delegation without duplicating work.
 
@@ -67,7 +67,7 @@ Example prompt:
 
 ## 5. WebP compression and visual checks
 
-Use a separate image-processing tool; this is not an engine CLI feature.
+Use a separate image-processing tool; this is not an engine CLI feature. The delivery validator requires the optional Pillow extra (`python -m pip install -e '.[delivery]'`) to decode WebP files.
 
 - Crop proportionally to **1520×640** without stretching. Inspect faces and important objects individually.
 - Export compressed WebP; quality around 80 is a starting point, not a universal setting. Inspect artifacts and avoid unnecessary repeated lossy encoding.
@@ -117,7 +117,7 @@ Describe local edits honestly. Passing local validation is **not** a successful 
 - Metadata is meaningful and untruncated; remove broken characters and internal editorial comments.
 - Verify every image path, decode each image and inspect its crop.
 - Build the ZIP from an explicit final-file allowlist, not an unrestricted recursive folder inclusion.
-- Run `ZipFile.testzip()` and read JSON/images from the archive itself.
+- Run `PYTHONPATH=src python3 -m ruumi_seo_engine validate-delivery PACKAGE_DIR DELIVERY.zip ALLOWLIST.json EXPECTED_FILES.json --expected-count N` to check package/ZIP consistency, contracts, paths and decoded images. It runs `ZipFile.testzip()` and reads archive members. It does not verify source claims, copyright, image origin or visual quality.
 - Exclude keys, tokens, checkpoints, failed outputs, identity data and private files from the ZIP and repository.
 - Map synthetic categories before production CMS import. Never publish automatically.
 

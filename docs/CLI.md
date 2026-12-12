@@ -63,11 +63,25 @@ Previous attempts count toward the retry limit. `--resume` alone does not restar
 
 Outputs: `articles.json`, `articles.ndjson`, `checkpoint.jsonl`, `run_report.json`.
 
+Generation takes an exclusive `.batch.lock` in the output directory. A concurrent run fails without changing the existing lock. Normal exits remove their own lock; a crash or forced termination can leave it behind, and the engine deliberately does not remove stale locks automatically. An operator must verify no writer is active before manually removing one. Final JSON/NDJSON/report files are written to same-directory temporary files and replaced atomically; the append-only checkpoint remains the recovery source if a run is interrupted.
+
 ```bash
 PYTHONPATH=src python3 -m ruumi_seo_engine status runs/batch/output/checkpoint.jsonl
 ```
 
 `status` prints checkpoint events, not a success guarantee. Evidence of successful generation is a `completed` event containing an `article`. Merge by `cluster_id`, not line count. A normally exiting process may still produce zero articles.
+
+## 3a. Validate a delivery package and ZIP
+
+`validate-delivery` checks an explicit file list, expected count, manifest metadata, article contracts/locales, per-article versus combined JSON consistency, localized image references, decoded WebP format and dimensions, and exact ZIP/package content including archive integrity. Pillow must be installed to decode images; absence or decode failure is an error. Prepare `expected-files.json` as a JSON array of every allowed relative package path, `allowlist.json` as the category UUID array, and a manifest with top-level nonempty `limitations` and `articles`; each manifest article needs `id`, `primary_keyword`, `category_status`, `provenance`, and nonempty `sources`.
+
+```bash
+PYTHONPATH=src python3 -m ruumi_seo_engine validate-delivery \
+  runs/batch/delivery runs/batch/delivery.zip runs/batch/allowlist.json \
+  runs/batch/expected-files.json --expected-count 3
+```
+
+The check establishes package consistency and image decodability, not source truth, legal compliance, copyright, origin, visual suitability, or publication readiness. Category status/provenance/source presence are asserted from manifest declarations, not independently verified. ZIP entries over 20 MB are rejected.
 
 ## 4. Article contract
 
@@ -97,4 +111,5 @@ Delivery adds an `image` field. The engine rejects extra fields: validate a **co
 - `--strict-humanizer` rejects selected style patterns, not factual errors or mistranslations.
 - `--key-offset` and `--max-key-rotations` bound authorized key rotation. Never rotate keys to evade access restrictions.
 - `dahl-models --api-key-file /secure/path/provider.key` discovers models on the selected endpoint.
-- Failed checkpoints retain the error message, not necessarily the raw response. Do not claim to know a rejected slug without response evidence. Diagnose before spending on another retry.
+- Failed checkpoints retain sanitized status/error text, not raw provider responses or credentials. Dahl retries network and selected transient HTTP failures with capped exponential delay; non-transient failures stop for that cluster. Dahl pricing is unknown and reported as `null`, so `--max-cost-usd` cannot cap actual spend; use provider billing controls and conservative batch/retry limits.
+- Dahl endpoints require HTTPS. HTTP is accepted only for `localhost` or loopback IP development endpoints. Responses are limited to 10 MB.
