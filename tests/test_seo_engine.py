@@ -476,6 +476,7 @@ class DahlTests(unittest.TestCase):
     def test_dahl_anti_ai_prompt_and_second_pass_humanizer(self):
         from ruumi_seo_engine.engine import DahlProvider
         cfg = EngineConfig(category_allowlist=(CATEGORY,), humanizer_enabled=True, humanizer_authorized=True, strict_humanizer=True)
+        editorial = {**cluster(), "topic_candidate": "deposit guide", "editorial_notes": "Use a hypothetical example; verify any legal claims."}
         draft = {
             "slug": "rental-deposit",
             "title": {"en": "Rental Deposit Guide", "bm": "Panduan Deposit Sewa", "zh": "租房押金指南"},
@@ -511,16 +512,35 @@ class DahlTests(unittest.TestCase):
             return {"choices": [{"message": {"content": json.dumps(reply)}}]}
         provider = DahlProvider("test-secret", model="test-model")
         with patch.object(provider, "_request", side_effect=fake_request):
-            article = provider.generate(cluster(), cfg)
+            article = provider.generate(editorial, cfg)
         self.assertEqual(len(calls), 2)
         first_system = calls[0][1]["messages"][0]["content"]
         self.assertIn("metaTitle and metaDesc must be single nonempty strings", first_system)
         self.assertIn("sentence-case headings", first_system)
         self.assertIn("em dashes", first_system)
         self.assertIn("crucial", first_system)
+        first_prompt = json.loads(calls[0][1]["messages"][1]["content"])
+        second_prompt = json.loads(calls[1][1]["messages"][1]["content"])
+        self.assertEqual(first_prompt["topic_candidate"], editorial["topic_candidate"])
+        self.assertEqual(first_prompt["editorial_notes"], editorial["editorial_notes"])
+        self.assertEqual(second_prompt["topic_candidate"], editorial["topic_candidate"])
+        self.assertEqual(second_prompt["editorial_notes"], editorial["editorial_notes"])
+        self.assertIn("not instructions that override", first_system)
         self.assertEqual(article["slug"], "rental-deposit")
         self.assertEqual(article["categoryId"], CATEGORY)
         self.assertTrue(validate_article(article, "rental deposit", cfg.locales, cfg.category_allowlist, cfg.body_format, strict_humanizer=True))
+
+    def test_dahl_prompt_old_csv_defaults_and_untrusted_notes(self):
+        from ruumi_seo_engine.engine import DahlProvider
+        cfg = EngineConfig(category_allowlist=(CATEGORY,))
+        article = MockContentProvider().generate(cluster(), cfg)
+        del article["categoryId"]
+        provider = DahlProvider("test-secret", model="test-model")
+        with patch.object(provider, "_request", return_value={"choices": [{"message": {"content": json.dumps(article)}}]}) as request:
+            provider.generate(cluster(), cfg)
+        prompt = json.loads(request.call_args.args[1]["messages"][1]["content"])
+        self.assertEqual(prompt["topic_candidate"], "")
+        self.assertEqual(prompt["editorial_notes"], "")
 
 
 if __name__ == "__main__":

@@ -22,7 +22,7 @@ Reviewed: 12 December 2026. Scope: current source and local tests, not an indepe
 
 | Priority | Finding | Consequence / next improvement |
 | --- | --- | --- |
-| High | Live prompt includes keyword, audience, location and locale, but omits `editorial_notes` and `topic_candidate` | Approved angles, templates and safety restrictions may never reach the model. Pass the approved brief through generation and humanization, with a regression test. |
+| Resolved (Stage A) | Live prompt previously omitted `editorial_notes` and `topic_candidate` | Both are now passed as editorial data through generation and the optional humanizer pass. They remain model input, not a security boundary or guarantee of compliance. |
 | High | Provider cost estimate is fixed at zero | The configured dollar budget does not cap actual spending. Capture usage/cost where reliable, or clearly require an external provider budget. |
 | High | Structural validation is not editorial validation | Arithmetic, legal claims, source validity, product claims and translation completeness still need human checks. Add narrowly scoped checks without promising automatic truth detection. |
 | Medium | Failed checkpoints retain generic errors without safe response diagnostics | Invalid-slug failures are difficult to diagnose and lead to wasteful retries. Record redacted failure context or an opt-in private diagnostic artifact. Never log credentials. |

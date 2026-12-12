@@ -35,7 +35,7 @@ PYTHONPATH=src python3 -m ruumi_seo_engine review-check \
   examples/allowlist.json runs/demo/approved.csv
 ```
 
-Do not relabel transactional intent simply to force a cluster into the article queue. `editorial_notes` are retained as review data but currently do not reach the live model prompt; see the engineering assessment.
+Do not relabel transactional intent simply to force a cluster into the article queue. Approved `topic_candidate` and `editorial_notes` are passed to live generation and its optional humanizer pass as editorial data. They are untrusted model input, not an enforcement boundary; review generated output as usual. Older CSVs without these columns remain supported.
 
 ## 3. Generate and resume
 
