@@ -1,22 +1,22 @@
-# Workflow editorial Ruumi: dari CSV sampai ZIP
+# Production workflow: keyword CSV to delivery ZIP
 
-Ini prosedur produksi yang biasa digunakan operator/agent. Tidak semua tahap merupakan fitur otomatis engine. Jangan menyatakan sebuah tahap selesai tanpa memeriksa hasilnya.
+This is the operator/agent procedure used for editorial batches. Several steps are manual and are not implemented by the engine. Verify actual artifacts before reporting a step as complete.
 
-## 1. Brief dan pemilihan keyword
+## 1. Select keywords and approve the brief
 
-1. Baca CSV keyword aktual; pertahankan provenance baris. Jangan mengarang volume pencarian.
-2. Primary dan supporting keyword harus benar-benar terdapat dalam CSV jika brief mensyaratkannya. Buang variasi noise, salah lokasi, dan intent yang tidak relevan.
-3. Periksa intent hasil pencarian. Keyword mencari rumah/listing jangan dipaksa menjadi artikel tips untuk landlord.
-4. Bandingkan dengan artikel terdahulu; cegah artikel kembar atau kanibalisasi intent.
-5. Ajukan kandidat untuk review user: primary keyword, judul, audiens, kategori, format, masalah dan pembeda.
-6. Variasikan format: checklist, FAQ, template komunikasi, worked example, troubleshooting, skenario dan SOP. Skenario harus ditandai hipotetis, bukan kisah pelanggan asli.
-7. Tunggu persetujuan sebelum menjalankan batch berbayar. Jumlah target tidak menghalalkan pengisian dengan keyword bising.
+1. Read the actual keyword CSV and retain row provenance. Do not invent search volumes.
+2. When required by the brief, primary and supporting keywords must exist in that CSV. Remove noise, irrelevant locations and mismatched intent.
+3. Inspect search intent. Do not turn a property-listing query into landlord advice just to fill a quota.
+4. Check previous articles for duplicate topics and overlapping intent.
+5. Present candidates with primary keyword, proposed title, audience, category, format, reader problem and differentiator.
+6. Vary formats: checklist, FAQ, communication template, worked example, troubleshooting, scenario or SOP. Label fictional scenarios as hypothetical, not customer stories.
+7. Obtain user approval before paid generation. A target article count does not justify filler.
 
-Audiens (landlord/agent/tenant), kategori topik, dan format adalah dimensi berbeda. Kategori usulan yang biasa dipakai: Strategi Pendapatan Sewa; Pemasaran & Listing; Operasional Properti; Pengurusan Penyewa; Amalan Profesional Ejen. Ini **bukan** daftar kategori CMS terverifikasi.
+Audience, topic category and article format are separate dimensions. Suggested category concepts include Rental Income Strategy; Marketing and Listings; Property Operations; Tenant Management; Professional Agent Practice. These are proposals, not verified CMS categories.
 
-## 2. Persetujuan dan generasi artikel
+## 2. Prepare the batch and generate articles
 
-Simpan per batch di direktori privat `runs/<batch>/`:
+Store private batch data under `runs/<batch>/`:
 
 ```text
 briefs.json
@@ -26,97 +26,99 @@ output/checkpoint.jsonl
 output/articles.json
 ```
 
-Ikuti [CLI](CLI.md). Artikel dibuat melalui SEO engine, **Gemini hanya untuk ilustrasi**. Model provider, endpoint dan batas retry dicatat tanpa key. Jangan menjalankan dua worker pada output atau tab browser yang sama.
+Follow the [CLI guide](CLI.md). Generate articles through the SEO engine; **use Gemini only for illustrations**. Record provider, model and retry limits without credentials. Do not run two workers against the same output directory or browser tab.
 
-Jika menggunakan subagent, kirim folder batch, scope, kontrak output dan larangan akses secret dengan jelas. Respons akhir agent atau status `completed` pada harness bukan bukti hasil engine; periksa event checkpoint dan file. Jika agent melenceng, hentikan delegasi dan ambil alih tanpa menggandakan pekerjaan.
+The current live prompt omits `editorial_notes` and `topic_candidate`. Saving a detailed brief does not mean the model received it. Verify generated scope explicitly; addressing prompt propagation is a priority engineering gap.
 
-## 3. Review editorial wajib
+When delegating, provide the exact batch directory, scope, output contract and secret-handling restrictions. A subagent's final message or harness `completed` status does not prove engine success. Inspect checkpoints and files. If a worker goes off-task, stop delegation without duplicating work.
 
-- Semua locale lengkap dan setara; jangan memakai hitungan kata whitespace untuk membandingkan Mandarin dengan Inggris.
-- Primary keyword utuh pada judul bahasa asal dan slug; bahasa lain memakai padanan natural. Hindari penjejalan keyword atau slug berulang seperti `balik-balik`.
-- Judul, H1, excerpt dan metadata konsisten. Meta title ditulis ringkas, bukan dipotong `[:60]` di tengah kata. Meta description spesifik, bukan satu kalimat generik untuk semua artikel.
-- Jangan menyisipkan catatan internal seperti “engine draft salah” ke artikel publik.
-- Hitung ulang setiap angka secara independen. Definisikan biaya agar maintenance reserve dan service charge tidak dihitung dua kali; pertahankan asumsi antar-skenario.
-- Verifikasi klaim hukum, pajak dan fee terhadap sumber resmi terkini. Jangan menyalin tarif model tanpa cek tanggal berlaku. Bedakan kewajiban kontrak, aturan wajib dan saran operasional.
-- Keselamatan mendahului approval biaya: bahaya gas/listrik bukan urusan rutin. Jangan memberi instruksi DIY berisiko atau meminta penghuni menunggu balasan landlord saat bahaya segera.
-- Jangan mengasumsikan tribunal tertentu berwenang menangani semua sengketa sewa.
-- KYC bukan financial/criminal background check. Hindari klaim produk yang tidak terbukti, testimoni palsu, ranking atau hasil terjamin.
-- Untuk data pemohon: minimisasi data, tujuan jelas, consent yang sesuai, akses terbatas dan masa simpan perlu dijelaskan.
-- Review bahasa BM dan ZH, termasuk karakter rusak `�`, istilah terjemahan janggal dan bagian yang hilang.
+## 3. Mandatory editorial review
 
-Sumber awal: Ruumi `/user-guide`, `/faq`, `/price-estimate`; LHDN untuk duti; LPPEH untuk praktik/fee agent; PDP untuk privasi; BOMBA untuk keselamatan. URL homepage saja bukan bukti suatu klaim. Catat halaman, tanggal pemeriksaan dan klaim yang didukung. Tautan internal ditempatkan pada pembahasan yang relevan, bukan footer boilerplate. Jangan mengarang URL artikel draft yang belum terbit.
+- Ensure complete, equivalent English, Malay and Chinese versions. Whitespace word counts cannot fairly compare Chinese and English.
+- Keep the primary keyword intact in the source-language title and slug; use natural equivalents elsewhere. Avoid keyword stuffing and repeated slug tokens.
+- Align title, H1, excerpt and metadata. Write concise meta titles rather than slicing through words. Make descriptions article-specific.
+- Remove internal comments such as “the engine draft was wrong” from public copy.
+- Recalculate every number independently. Distinguish repair reserves from building service charges and preserve assumptions between scenarios.
+- Verify tax, legal and professional-fee claims using current official sources. Check effective dates. Separate contractual terms, mandatory rules and operational advice.
+- Safety takes priority over spending approval. Gas/electrical hazards are not routine. Never advise unsafe DIY work or waiting for a landlord during immediate danger.
+- Do not assume a particular tribunal handles all tenancy disputes.
+- KYC is not a financial or criminal background check. Do not invent product capabilities, testimonials, rankings or guaranteed results.
+- Address applicant-data minimization, purpose, appropriate consent, restricted access and retention.
+- Review Malay/Chinese phrasing, missing sections and replacement characters such as `�`.
 
-## 4. Ilustrasi Gemini melalui Orca browser
+Starting sources: Ruumi `/user-guide`, `/faq`, `/price-estimate`; LHDN for stamp duty; LPPEH for agent practice/fees; PDP for privacy; BOMBA for safety. A homepage URL is not evidence for a specific claim. Record the exact page, review date and supported claim. Place links in relevant sections, not generic footers. Do not invent public URLs for unpublished drafts.
 
-1. Gunakan executable Orca yang dipilih lingkungan sesi, bukan bare `orca` di Linux yang dapat merujuk screen reader. Baca guide Orca dan reference browser dari executable aktual.
-2. List tab, pilih Gemini signed-in yang diizinkan user, lalu snapshot. Jangan memakai ID tab/ref lama dari handoff tanpa cek ulang.
-3. Gunakan Gemini **untuk gambar saja**, satu ilustrasi per artikel, dipakai seluruh locale.
-4. Gaya Ruumi: editorial full scene, origami folded felt paper dan painterly brushwork; orange `#F74D17`, coral `#FF6D47`, teal `#1D5852`, pale teal `#E7EEED`, warm paper. Cek guideline brand terkini sebelum produksi.
-5. Tanpa headline, copy, label kategori, logo, tanda pemerintah palsu atau UI aplikasi palsu. Hindari data identitas terbaca. Jangan membuat template cover dengan objek kecil ditempel di tengah.
-6. Minta landscape dan komposisi aman untuk crop 1520×640. Wajah dan objek utama jangan dekat tepi.
-7. Tunggu gambar benar-benar muncul. Error kapasitas, teks balasan, atau status berpikir bukan hasil gambar.
-8. Download full-size lewat UI. Pastikan file ada, buka preview dan cocokkan dengan prompt sebelum memberi nama. Jangan menganggap klik download sebagai bukti file sudah tersimpan.
-9. Simpan original terpisah dari paket delivery. Catat prompt, waktu, artikel, file download dan bukti asal yang tersedia tanpa membocorkan akun/session privat.
-10. Jangan mengganti provider gambar tanpa arahan user. Jangan tutup tab pengguna atau berinteraksi dengan percakapan lain.
+## 4. Gemini illustrations through Orca
 
-Contoh prompt:
+1. Use the Orca executable selected by the session environment. Bare `orca` on Linux may launch a screen reader. Load the current CLI guide and browser reference from the actual executable.
+2. List tabs, identify the authorized signed-in Gemini tab and take a snapshot. Never trust stale page IDs or element references from a handoff.
+3. Generate one illustration per article, reused across locales. Gemini is for images only.
+4. Ruumi art direction: editorial full scene, origami folded felt paper and painterly brushwork; orange `#F74D17`, coral `#FF6D47`, teal `#1D5852`, pale teal `#E7EEED`, warm paper. Check current brand guidelines before production.
+5. No headlines, copy, category labels, logos, fake government marks, readable identity data or fabricated app interfaces. Avoid small objects pasted into a cover template.
+6. Request landscape composition with faces and important objects safely positioned for a 1520×640 crop.
+7. Wait for a real image. Capacity errors, text responses and thinking indicators are not image results.
+8. Download full size through the UI. Confirm the file exists, open it and match it to the prompt before naming it.
+9. Preserve originals outside delivery. Record prompt, time, article mapping, downloaded file and available origin evidence without exposing private account/session information.
+10. Do not switch image providers without user approval, close user tabs or interact with unrelated conversations.
+
+Example prompt:
 
 > Editorial full-scene illustration of a landlord and tenant reviewing a room inventory in a bright Malaysian home. Folded paper and painterly orange and teal on warm paper. Wide landscape, faces and key objects safely centred for a panoramic crop. No text, logos or fake app interface.
 
-## 5. Kompresi dan inspeksi WebP
+## 5. WebP compression and visual checks
 
-Tahap ini dilakukan dengan alat gambar terpisah, bukan engine CLI.
+Use a separate image-processing tool; this is not an engine CLI feature.
 
-- Crop proporsional ke **1520×640**, jangan stretch. Tentukan crop per gambar dan periksa wajah/objek utama.
-- Ekspor WebP terkompresi; quality sekitar 80 dapat menjadi titik awal, lalu inspeksi visual. Jangan re-encode berulang tanpa kebutuhan.
-- Buka semua gambar final; pastikan format, dimensi dan frame benar. Buang metadata sensitif dan catat SHA-256.
-- Pastikan adegan sesuai isi dan alt text tiap locale sesuai gambar aktual.
-- Catat ukuran original dan final; klaim persentase penghematan harus menjelaskan bila mencakup resize sekaligus kompresi.
-- Pemeriksaan visual/decoder tidak membuktikan copyright clearance, origin Gemini atau keamanan absolut. Jangan mengarang provenance.
+- Crop proportionally to **1520×640** without stretching. Inspect faces and important objects individually.
+- Export compressed WebP; quality around 80 is a starting point, not a universal setting. Inspect artifacts and avoid unnecessary repeated lossy encoding.
+- Decode every final image and verify format, dimensions and frame count. Remove sensitive metadata and record SHA-256 hashes.
+- Match the scene to the article and write accurate localized alt text.
+- Compare original/final sizes. State whether savings include resizing as well as compression.
+- Decoder and visual checks do not prove copyright clearance, Gemini origin or absolute safety. Never fabricate provenance.
 
-## 6. Kontrak delivery
+## 6. Delivery structure
 
 ```text
 delivery/
-  articles.json          # array artikel lengkap, bukan manifest ringkasan
-  articles/12.json       # satu artikel lengkap per file
+  articles.json          # full article array, not summary metadata
+  articles/12.json       # one full article per file
   images/12.webp
   manifest.json
   image-review.json
   README.md
 ```
 
-Field tambahan gambar pada artikel:
+Article image extension:
 
 ```json
 {
   "image": {
     "path": "images/12.webp",
     "paths": {"en": "images/12.webp", "bm": "images/12.webp", "zh": "images/12.webp"},
-    "alt": {"en": "Describe the actual scene", "bm": "Huraikan adegan sebenar", "zh": "描述实际画面"},
+    "alt": {"en": "Describe the actual scene", "bm": "Describe the actual scene in Malay", "zh": "Describe the actual scene in Chinese"},
     "width": 1520,
     "height": 640
   }
 }
 ```
 
-Semua image path di-resolve dari root paket, termasuk JSON individual di subfolder. Bila nama aktual `12-1520x640.webp`, JSON harus memakai nama itu, bukan `12.webp`.
+Resolve all image paths from the package root, including references inside individual JSON files. If the actual file is `12-1520x640.webp`, use that filename everywhere.
 
-Manifest memuat ID, primary/supporting keyword dan asal CSV, kategori serta status draft, source URLs dan hasil verifikasi, provenance engine/edit lokal, provenance gambar, batasan editorial dan hash. Field sumber tidak boleh `null` lalu diklaim sudah diverifikasi. Source URL yang baru diekstrak dari teks tidak sama dengan URL yang sudah dikunjungi.
+The manifest records article IDs, CSV keyword provenance, category/draft status, source URLs and verification results, engine/local-edit provenance, image provenance, editorial limits and hashes. Do not leave sources `null` while claiming verification. Extracting a URL from text is not the same as visiting it.
 
-Jika artikel diedit lokal, catat apa adanya. Lolos validator lokal **bukan** event generasi sukses. Jangan membuat atau memalsukan event `completed` untuk menutupi kegagalan provider.
+Describe local edits honestly. Passing local validation is **not** a successful generation event. Never manufacture a `completed` checkpoint to conceal provider failure.
 
-## 7. Gerbang sebelum serah
+## 7. Final delivery gates
 
-- Jumlah artikel sesuai brief; ID unik dan urut; tidak ada event gagal yang disangka artikel final.
-- Primary/supporting keyword dicocokkan ke CSV; keyword Mandarin tidak diam-diam dipendekkan.
-- Tiap artikel lengkap en/bm/zh; field kontrak benar; JSON individual sama dengan entri gabungan.
-- Validator engine dijalankan pada salinan tanpa ekstensi gambar.
-- Metadata bukan placeholder/duplikat, tidak terpotong; tidak ada karakter rusak atau catatan editor bocor.
-- Semua path gambar benar; gambar dibuka, ukuran tepat dan inspeksi crop selesai.
-- ZIP dibuat dari **allowlist file final**, bukan recursive include tanpa kontrol yang bisa membawa original/log/secret.
-- `ZipFile.testzip()` bersih; buka JSON dan gambar dari isi ZIP, bukan hanya folder sumber.
-- Tidak ada key, token, checkpoint, output gagal, data identitas atau file privat dalam arsip/repo.
-- Kategori sintetis berarti perlu mapping CMS. Jangan publish otomatis.
+- Article count matches the approved brief; IDs are unique and ordered; failed events are excluded.
+- Primary/supporting keywords match the CSV, including Chinese phrases.
+- Each article has three complete locales and correct contract fields; individual files match the combined array.
+- Run engine validation on copies without the image extension.
+- Metadata is meaningful and untruncated; remove broken characters and internal editorial comments.
+- Verify every image path, decode each image and inspect its crop.
+- Build the ZIP from an explicit final-file allowlist, not an unrestricted recursive folder inclusion.
+- Run `ZipFile.testzip()` and read JSON/images from the archive itself.
+- Exclude keys, tokens, checkpoints, failed outputs, identity data and private files from the ZIP and repository.
+- Map synthetic categories before production CMS import. Never publish automatically.
 
-Sebut hasil konkret saat menyerahkan: path ZIP, jumlah artikel/locale/gambar, ukuran file, pemeriksaan yang benar-benar dijalankan, dan batasan yang masih ada. Jangan menyebut “aman semua” hanya karena ZIP dapat dibuka.
+Deliver concrete evidence: ZIP path, article/locale/image counts, file sizes, checks actually performed and remaining limits. Never say “everything is safe” solely because the archive opens.

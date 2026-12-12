@@ -1,31 +1,32 @@
 # Ruumi Article Engine
 
-CLI untuk menyiapkan keyword CSV, mengelompokkan intent, meminta persetujuan manusia, dan menghasilkan draft artikel tiga bahasa (`en`, `bm`, `zh`).
+A human-reviewed CLI workflow for importing keyword CSVs, clustering intent, approving article ideas, and generating multilingual drafts in English (`en`), Malay (`bm`), and Chinese (`zh`).
 
-**Engine bukan sistem publish otomatis.** Review faktual, pembuatan gambar, kompresi WebP dan kemasan ZIP merupakan workflow editorial di luar CLI ini. Lolos validator berarti sesuai kontrak data, bukan berarti akurat atau siap terbit.
+**This is an editorial batch tool, not an autonomous publishing system.** Fact-checking, illustration generation, WebP conversion, and ZIP delivery are separate operator tasks. Passing validation proves structural compliance, not accuracy or publication readiness.
 
-## Mulai di sini
+## Documentation
 
-- [Workflow produksi yang biasa kita lakukan](docs/WORKFLOW.md)
-- [Perintah CLI dan kontrak JSON](docs/CLI.md)
-- [Contoh input yang aman](examples/)
+- [Production workflow](docs/WORKFLOW.md): the process used to produce and review article batches.
+- [CLI reference and JSON contract](docs/CLI.md).
+- [Engineering assessment and known gaps](docs/ENGINEERING-REVIEW.md).
+- [Safe sample inputs](examples/).
 
-## Persyaratan
+## Requirements
 
-- Python **3.14+**, mengikuti `pyproject.toml`.
-- Engine menggunakan standard library; tidak perlu dependency eksternal untuk menjalankan CLI dan tes.
-- Akses provider diperlukan hanya untuk generasi live. Mode default adalah **mock/offline**, bukan artikel produksi.
-- Orca dengan tab Gemini signed-in dipakai operator untuk ilustrasi. Engine ini tidak mengendalikan browser atau membuat gambar.
-- Konversi WebP menggunakan alat gambar terpisah; tidak dibundel sebagai fitur engine.
+- Python **3.14+**, as declared in `pyproject.toml`.
+- The engine and tests use the Python standard library; no external runtime dependency is required.
+- Live generation requires an authorized provider account. The default provider is an **offline mock**, not production content.
+- Illustrations are created manually through an authorized, signed-in Gemini tab in Orca. The CLI does not automate the browser or generate images.
+- Image conversion requires a separate image-processing tool; WebP packaging is not built into the engine.
 
-Jalankan dari root repository:
+Run from the repository root:
 
 ```bash
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 PYTHONPATH=src python3 -m ruumi_seo_engine --help
 ```
 
-## Coba tanpa API key
+## Offline quick start
 
 ```bash
 mkdir -p runs/demo
@@ -33,11 +34,11 @@ PYTHONPATH=src python3 -m ruumi_seo_engine ingest examples/keywords.csv runs/dem
 PYTHONPATH=src python3 -m ruumi_seo_engine cluster runs/demo/keywords.normalized.csv runs/demo/clusters
 ```
 
-Lihat hasil cluster, siapkan keputusan persetujuan, lalu ikuti [panduan CLI](docs/CLI.md). ID cluster harus disalin dari output aktual, bukan ditebak dari contoh.
+Inspect the generated clusters, prepare human approval decisions, and continue with the [CLI guide](docs/CLI.md). Copy actual cluster IDs from the output rather than inventing them.
 
-## Generasi live
+## Live generation
 
-Setelah `approved.csv` disetujui dan kategori diperiksa:
+After reviewing `approved.csv` and the category allowlist:
 
 ```bash
 PYTHONPATH=src python3 -m ruumi_seo_engine generate \
@@ -47,12 +48,14 @@ PYTHONPATH=src python3 -m ruumi_seo_engine generate \
   --max-articles 10 --max-retries 2
 ```
 
-`dahl` adalah nama adapter CLI yang tersedia; endpoint dapat diubah melalui `--base-url`. Jangan memasukkan key ke argumen, README, log, atau repository. Simpan file key di luar checkout dengan izin akses terbatas.
+`dahl` is the available CLI adapter name; `--base-url` selects the endpoint. Keep credentials outside the checkout with restricted access. Never put actual keys in arguments, documentation, logs, or Git.
 
-**Biaya provider live tidak diketahui engine.** Estimasi nol dan `--max-cost-usd 0` bukan bukti request gratis atau batas pengeluaran nyata. Periksa billing provider dan batasi artikel/retry.
+**Live provider pricing is unknown to this engine.** A zero estimate or `--max-cost-usd 0` does not prove requests are free or enforce actual provider spending. Check provider billing and bound batch size and retries.
 
-## Alur singkat
+## Workflow overview
 
-CSV → pilih keyword sesuai intent → review ide/audiens/kategori/format → persetujuan user → engine → audit fakta dan terjemahan → Gemini via Orca untuk gambar → WebP 1520×640 → JSON dan manifest → validasi ZIP → serahkan, **tanpa publish CMS**.
+CSV → select relevant keywords → review topics, audience, category and format → user approval → engine generation → factual and translation review → Gemini illustrations through Orca → compressed 1520×640 WebP → article JSON and manifest → ZIP verification → delivery, **without automatic CMS publishing**.
 
-Repository ini tidak menyertakan API key, data keyword privat, artikel klien, foto hasil batch, atau log generasi. UUID contoh adalah sintetis dan tidak boleh dianggap kategori CMS produksi.
+Known implementation gaps are documented in the engineering review, including editorial brief fields not reaching the model prompt. Do not assume every approved instruction is enforced automatically.
+
+This repository excludes credentials, private keyword datasets, client articles, generated images, and batch logs. Example category UUIDs are synthetic and must not be treated as production CMS categories.

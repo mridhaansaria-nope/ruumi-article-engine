@@ -1,8 +1,8 @@
-# CLI dan kontrak data
+# CLI reference and data contract
 
-Semua perintah dijalankan dari root repo dengan `PYTHONPATH=src python3 -m ruumi_seo_engine`.
+Run all commands from the repository root with `PYTHONPATH=src python3 -m ruumi_seo_engine`.
 
-## 1. Ingest dan cluster
+## 1. Import and cluster
 
 ```bash
 mkdir -p runs/demo
@@ -10,11 +10,11 @@ PYTHONPATH=src python3 -m ruumi_seo_engine ingest examples/keywords.csv runs/dem
 PYTHONPATH=src python3 -m ruumi_seo_engine cluster runs/demo/keywords.normalized.csv runs/demo/clusters
 ```
 
-Periksa `clusters.review.csv` dan `keywords.clustered.csv`. Cluster adalah heuristik, bukan ranking volume pencarian. Keyword transaksi/listing tidak otomatis cocok menjadi artikel informasi.
+Review `clusters.review.csv` and `keywords.clustered.csv`. Clustering is heuristic, not a search-volume ranking. Transactional listing queries are not automatically suitable for informational articles.
 
-## 2. Keputusan manusia
+## 2. Human approval
 
-`allowlist.json` berisi array UUID kategori. `decisions.json` adalah object keyed by **ID cluster aktual**:
+`allowlist.json` is an array of allowed category UUIDs. `decisions.json` is an object keyed by **actual cluster IDs**:
 
 ```json
 {
@@ -27,7 +27,7 @@ Periksa `clusters.review.csv` dan `keywords.clustered.csv`. Cluster adalah heuri
 }
 ```
 
-UUID di atas sintetis. Gunakan UUID CMS asli hanya jika diberikan pemilik yang berwenang; jika memakai kategori usulan, tandai draft pada manifest.
+The UUID above is synthetic. Use real CMS UUIDs only when supplied by an authorized owner; label proposed categories as drafts in the delivery manifest.
 
 ```bash
 PYTHONPATH=src python3 -m ruumi_seo_engine review-check \
@@ -35,11 +35,11 @@ PYTHONPATH=src python3 -m ruumi_seo_engine review-check \
   examples/allowlist.json runs/demo/approved.csv
 ```
 
-Jangan mengubah intent transaksi menjadi informasi semata-mata agar lolos antrean.
+Do not relabel transactional intent simply to force a cluster into the article queue. `editorial_notes` are retained as review data but currently do not reach the live model prompt; see the engineering assessment.
 
-## 3. Generate dan resume
+## 3. Generate and resume
 
-Default offline/mock:
+Offline/mock generation:
 
 ```bash
 PYTHONPATH=src python3 -m ruumi_seo_engine generate \
@@ -47,9 +47,9 @@ PYTHONPATH=src python3 -m ruumi_seo_engine generate \
   --clustered runs/demo/clusters/keywords.clustered.csv --max-articles 3
 ```
 
-Live: tambahkan `--provider dahl --api-key-file /secure/path/provider.key --model YOUR_MODEL` dan, bila perlu, `--base-url https://YOUR-PROVIDER.example/v1`.
+For live generation, add `--provider dahl --api-key-file /secure/path/provider.key --model YOUR_MODEL` and optionally `--base-url https://YOUR-PROVIDER.example/v1`.
 
-Resume memakai input, allowlist dan output yang sama, dengan flag provider live yang sama:
+Resume with the same inputs, allowlist, output directory and live-provider options:
 
 ```bash
 PYTHONPATH=src python3 -m ruumi_seo_engine generate \
@@ -59,42 +59,42 @@ PYTHONPATH=src python3 -m ruumi_seo_engine generate \
   --max-articles 10 --max-retries 2 --resume
 ```
 
-Jumlah percobaan terdahulu dihitung saat resume. Jika batas retry sudah habis, `--resume` saja tidak memulai percobaan baru; periksa sebabnya, lalu gunakan output retry baru atau naikkan batas secara sengaja. Jangan menimpa checkpoint.
+Previous attempts count toward the retry limit. `--resume` alone does not restart exhausted attempts. Diagnose the failure before deliberately increasing the limit or using a new retry directory. Preserve checkpoints.
 
-Output: `articles.json`, `articles.ndjson`, `checkpoint.jsonl`, `run_report.json`.
+Outputs: `articles.json`, `articles.ndjson`, `checkpoint.jsonl`, `run_report.json`.
 
 ```bash
 PYTHONPATH=src python3 -m ruumi_seo_engine status runs/batch/output/checkpoint.jsonl
 ```
 
-`status` menampilkan event checkpoint, bukan ringkasan jaminan sukses. Sumber bukti sukses adalah event `status: completed` dengan field `article`. Gabungkan berdasarkan `cluster_id`, bukan jumlah baris. Proses exit normal juga bisa menghasilkan nol artikel.
+`status` prints checkpoint events, not a success guarantee. Evidence of successful generation is a `completed` event containing an `article`. Merge by `cluster_id`, not line count. A normally exiting process may still produce zero articles.
 
-## 4. Kontrak artikel
+## 4. Article contract
 
-Field persis yang diterima validator:
+The validator accepts exactly these fields:
 
 ```text
 slug, title, body, excerpt, categoryId, metaTitle, metaDesc, schemaType
 ```
 
-- `title`, `body`, `excerpt`: object dengan tepat `en`, `bm`, `zh` secara default.
-- `metaTitle`, `metaDesc`: string tunggal, bukan object multilingual.
+- `title`, `body`, `excerpt`: objects containing exactly `en`, `bm`, `zh` by default.
+- `metaTitle`, `metaDesc`: individual strings, not multilingual objects.
 - `schemaType`: `ARTICLE`.
-- `categoryId`: UUID yang diizinkan allowlist.
-- `body`: Markdown default; opsi `plain` atau `html` tersedia.
-- Slug harus dinormalisasi dan memuat primary keyword yang dinormalisasi. Unicode termasuk Mandarin didukung; jangan memaksa transliterasi jika keyword aslinya Mandarin.
+- `categoryId`: a UUID accepted by the allowlist.
+- `body`: Markdown by default; `plain` and `html` are available.
+- The slug must be normalized and contain the normalized primary keyword. Unicode, including Chinese, is supported. Do not force transliteration when the approved keyword is Chinese.
 
 ```bash
 PYTHONPATH=src python3 -m ruumi_seo_engine validate \
   runs/batch/article.json "primary keyword" runs/batch/allowlist.json
 ```
 
-Workflow delivery menambahkan field `image`. Validator engine menolak field tambahan: validasi **salinan** tanpa `image`, jangan menghapus gambar dari file delivery. Status kategori, sumber dan provenance disimpan di manifest, bukan ditambahkan sembarangan ke kontrak artikel.
+Delivery adds an `image` field. The engine rejects extra fields: validate a **copy** without `image`, retaining image metadata in the delivered article. Put source verification, category status and provenance in the manifest rather than adding arbitrary fields to the engine contract.
 
-## 5. Humanizer dan batasan operasional
+## 5. Humanization and operational limits
 
-- `--humanize`: mengizinkan rewrite kedua melalui provider, sehingga dapat menambah request dan biaya.
-- `--strict-humanizer`: menolak pola gaya tertentu; bukan pemeriksaan fakta atau terjemahan.
-- `--key-offset` dan `--max-key-rotations`: membatasi rotasi key yang memang diotorisasi. Jangan memakai rotasi untuk menghindari pembatasan akses.
-- `dahl-models --api-key-file /secure/path/provider.key`: discovery model pada endpoint terpilih.
-- Checkpoint gagal menyimpan pesan error, **bukan selalu respons mentah model**. Jangan mengaku mengetahui slug yang ditolak tanpa bukti respons. Diagnosis sebelum mengulang request.
+- `--humanize` authorizes a second provider rewrite and can add requests and cost.
+- `--strict-humanizer` rejects selected style patterns, not factual errors or mistranslations.
+- `--key-offset` and `--max-key-rotations` bound authorized key rotation. Never rotate keys to evade access restrictions.
+- `dahl-models --api-key-file /secure/path/provider.key` discovers models on the selected endpoint.
+- Failed checkpoints retain the error message, not necessarily the raw response. Do not claim to know a rejected slug without response evidence. Diagnose before spending on another retry.
