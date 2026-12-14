@@ -1,5 +1,7 @@
 <div align="center">
 
+![Ruumi Article Engine: from keyword research to reviewed delivery](docs/assets/banner.svg)
+
 # Ruumi Article Engine
 
 **Research. Review. Generate. Deliver.**
@@ -15,8 +17,6 @@ Keyword-led article production for a multilingual rental audience.
 **From keyword research to multilingual article drafts, with an editor in control.**
 
 Ruumi Article Engine is a command-line tool for turning keyword CSVs into reviewed topic candidates and structured drafts in English (`en`), Malay (`bm`), and Chinese (`zh`). It keeps approvals and generation checkpoints visible so a team can see what was selected, what succeeded, and what still needs attention.
-
-`Keyword CSV` → `Cluster & review` → `Approve` → `Generate` → `Editorial QA` → `Images & delivery`
 
 > **Human review is required.** The engine does not verify facts or publish to a CMS. Illustrations, source checks, translation review, WebP conversion and ZIP creation remain operator tasks. Delivery validation checks consistency, not factual accuracy or publication readiness.
 
@@ -135,18 +135,34 @@ PYTHONPATH=src python3 -m ruumi_seo_engine generate \
 
 ## Workflow overview
 
-```text
-  01  RESEARCH       Select relevant keywords and check search intent
-          ↓
-  02  APPROVE        Review topic, audience, category and format
-          ↓
-  03  GENERATE       Create multilingual drafts and inspect checkpoints
-          ↓
-  04  REVIEW         Verify facts, calculations, links and translations
-          ↓
-  05  ILLUSTRATE     Create and inspect images outside the engine
-          ↓
-  06  DELIVER        Assemble and validate JSON, WebP and ZIP
+```mermaid
+flowchart LR
+    A["Keyword CSV"] --> B["Cluster and review"]
+    B --> C{"Human approval"}
+    C -- "Approved" --> D["Generate drafts with engine"]
+    D --> E["Editorial and source review"]
+    E --> F["Illustrate and export WebP"]
+    F --> G["Assemble and validate delivery"]
+    C -- "Revise" --> B
+```
+
+### What runs where?
+
+```mermaid
+flowchart LR
+    subgraph CLI["Ruumi Article Engine CLI"]
+        A["Ingest and cluster"] --> B["Apply approvals"]
+        B --> C["Generate and validate drafts"]
+        C --> D["Validate assembled delivery"]
+    end
+    subgraph EDITOR["Editor and external tools"]
+        E["Research and approve ideas"] --> F["Fact-check and review languages"]
+        F --> G["Create images with Gemini in Orca"]
+        G --> H["Export WebP and assemble ZIP"]
+    end
+    E --> B
+    C --> F
+    H --> D
 ```
 
 The usual Ruumi illustration workflow uses Gemini through Orca, then exports compressed **1520×640 WebP**. These steps are manual and separate from `ruumi-seo`. Nothing is automatically published to a CMS.

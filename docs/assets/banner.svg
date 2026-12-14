@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="400" viewBox="0 0 1400 400" role="img" aria-labelledby="title description">
+  <title id="title">Ruumi Article Engine</title>
+  <desc id="description">Keyword-led articles, from research to reviewed delivery.</desc>
+  <rect width="1400" height="400" fill="#f7f4ed"/>
+  <path d="M900 0h500v400H850l160-156z" fill="#e7eeed"/>
+  <path d="M1083 0h317v400h-238l89-152z" fill="#1d5852"/>
+  <path d="M1152 400l95-150 153 150z" fill="#123f3b"/>
+  <circle cx="1158" cy="155" r="106" fill="#f74d17"/>
+  <path d="M1094 150l64-65 64 65v80h-128z" fill="#fff9f1"/>
+  <path d="M1115 150l43-43 43 43v58h-86z" fill="#ffccba"/>
+  <rect x="1144" y="167" width="29" height="41" fill="#1d5852"/>
+  <rect x="80" y="70" width="8" height="31" rx="4" fill="#f74d17"/>
+  <text x="104" y="94" font-family="Arial, sans-serif" font-weight="700" font-size="22" letter-spacing="4" fill="#1d5852">RUUMI / EDITORIAL TOOLKIT</text>
+  <text x="80" y="185" font-family="Arial, sans-serif" font-weight="700" font-size="72" fill="#163d39">Article Engine</text>
+  <text x="82" y="235" font-family="Arial, sans-serif" font-size="28" fill="#41605a">From keyword research to reviewed drafts.</text>
+  <rect x="80" y="280" width="205" height="46" rx="23" fill="#1d5852"/>
+  <text x="104" y="309" font-family="Arial, sans-serif" font-weight="700" font-size="17" fill="#fff">RESEARCH → DELIVERY</text>
+</svg>
