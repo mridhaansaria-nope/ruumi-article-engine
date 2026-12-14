@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="260" viewBox="0 0 1200 260" role="img" aria-labelledby="title desc">
+  <title id="title">Article production workflow</title>
+  <desc id="desc">Keyword CSV, cluster and review, human approval, engine generation, editorial review, image creation, and delivery validation. Rejected ideas return to review.</desc>
+  <rect width="1200" height="260" rx="20" fill="#f7f4ed"/>
+  <g font-family="Arial, sans-serif" font-size="17" text-anchor="middle">
+    <g fill="#e7eeed" stroke="#1d5852" stroke-width="2">
+      <rect x="24" y="70" width="145" height="70" rx="12"/><rect x="190" y="70" width="145" height="70" rx="12"/>
+      <rect x="356" y="70" width="145" height="70" rx="12"/><rect x="522" y="70" width="145" height="70" rx="12"/>
+      <rect x="688" y="70" width="145" height="70" rx="12"/><rect x="854" y="70" width="145" height="70" rx="12"/>
+      <rect x="1020" y="70" width="155" height="70" rx="12"/>
+    </g>
+    <g fill="#163d39" font-weight="700">
+      <text x="96" y="110">Keyword CSV</text>
+      <text x="262" y="100">Cluster and</text><text x="262" y="122">review</text>
+      <text x="428" y="100">Human</text><text x="428" y="122">approval</text>
+      <text x="594" y="100">Generate</text><text x="594" y="122">drafts</text>
+      <text x="760" y="100">Editorial</text><text x="760" y="122">review</text>
+      <text x="926" y="100">Create images</text><text x="926" y="122">and WebP</text>
+      <text x="1097" y="100">Assemble and</text><text x="1097" y="122">validate</text>
+    </g>
+    <g stroke="#f74d17" stroke-width="3" fill="none">
+      <path d="M169 105h19m-7-6 7 6-7 6M335 105h19m-7-6 7 6-7 6M501 105h19m-7-6 7 6-7 6M667 105h19m-7-6 7 6-7 6M833 105h19m-7-6 7 6-7 6M999 105h19m-7-6 7 6-7 6"/>
+      <path d="M428 140v52H262v-50m-6 8 6-8 6 8"/>
+    </g>
+    <text x="344" y="218" font-size="15" fill="#1d5852">Revise ideas when needed</text>
+  </g>
+</svg>

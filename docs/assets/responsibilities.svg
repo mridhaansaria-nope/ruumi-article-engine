@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="375" viewBox="0 0 1200 375" role="img" aria-labelledby="title desc">
+  <title id="title">CLI and operator responsibilities</title>
+  <desc id="desc">The CLI ingests, clusters, applies approvals, generates drafts and validates delivery. Editors research and approve ideas, review facts and languages, create images with external tools, and assemble the ZIP.</desc>
+  <rect width="1200" height="375" rx="20" fill="#f7f4ed"/>
+  <g font-family="Arial, sans-serif">
+    <rect x="25" y="25" width="1150" height="145" rx="15" fill="#e7eeed"/>
+    <rect x="25" y="190" width="1150" height="160" rx="15" fill="#fff" stroke="#e7eeed" stroke-width="2"/>
+    <text x="48" y="58" fill="#1d5852" font-weight="700" font-size="20">RUUMI ARTICLE ENGINE CLI</text>
+    <text x="48" y="224" fill="#f74d17" font-weight="700" font-size="20">EDITOR AND EXTERNAL TOOLS</text>
+    <g fill="#1d5852" font-size="17" font-weight="700" text-anchor="middle">
+      <text x="168" y="110">Ingest and cluster</text><text x="450" y="110">Apply approvals</text>
+      <text x="728" y="101">Generate and</text><text x="728" y="123">validate drafts</text><text x="1024" y="101">Validate assembled</text><text x="1024" y="123">delivery</text>
+      <text x="168" y="270">Research and approve</text><text x="168" y="292">ideas</text>
+      <text x="450" y="270">Fact-check and</text><text x="450" y="292">review languages</text>
+      <text x="728" y="270">Create images with</text><text x="728" y="292">Gemini in Orca</text>
+      <text x="1024" y="270">Export WebP and</text><text x="1024" y="292">assemble ZIP</text>
+    </g>
+    <g stroke="#f74d17" stroke-width="3" fill="none">
+      <path d="M280 105h55m-8-6 8 6-8 6M558 105h55m-8-6 8 6-8 6M842 105h45m-8-6 8 6-8 6"/>
+      <path d="M280 280h55m-8-6 8 6-8 6M558 280h55m-8-6 8 6-8 6M842 280h45m-8-6 8 6-8 6"/>
+    </g>
+  </g>
+</svg>

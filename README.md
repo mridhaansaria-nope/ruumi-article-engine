@@ -135,35 +135,11 @@ PYTHONPATH=src python3 -m ruumi_seo_engine generate \
 
 ## Workflow overview
 
-```mermaid
-flowchart LR
-    A["Keyword CSV"] --> B["Cluster and review"]
-    B --> C{"Human approval"}
-    C -- "Approved" --> D["Generate drafts with engine"]
-    D --> E["Editorial and source review"]
-    E --> F["Illustrate and export WebP"]
-    F --> G["Assemble and validate delivery"]
-    C -- "Revise" --> B
-```
+![Workflow: keyword CSV, cluster and review, human approval, engine generation, editorial review, image creation and delivery validation. Ideas may return to review.](docs/assets/workflow.svg)
 
 ### What runs where?
 
-```mermaid
-flowchart LR
-    subgraph CLI["Ruumi Article Engine CLI"]
-        A["Ingest and cluster"] --> B["Apply approvals"]
-        B --> C["Generate and validate drafts"]
-        C --> D["Validate assembled delivery"]
-    end
-    subgraph EDITOR["Editor and external tools"]
-        E["Research and approve ideas"] --> F["Fact-check and review languages"]
-        F --> G["Create images with Gemini in Orca"]
-        G --> H["Export WebP and assemble ZIP"]
-    end
-    E --> B
-    C --> F
-    H --> D
-```
+![CLI responsibilities: ingest, cluster, approve, generate and validate. Editor responsibilities: research, fact-check, create images and assemble the ZIP.](docs/assets/responsibilities.svg)
 
 The usual Ruumi illustration workflow uses Gemini through Orca, then exports compressed **1520×640 WebP**. These steps are manual and separate from `ruumi-seo`. Nothing is automatically published to a CMS.
 
