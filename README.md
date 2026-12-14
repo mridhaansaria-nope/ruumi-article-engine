@@ -1,4 +1,16 @@
+<div align="center">
+
 # Ruumi Article Engine
+
+**Research. Review. Generate. Deliver.**
+
+Keyword-led article production for a multilingual rental audience.
+
+`English` · `Bahasa Melayu` · `中文` &nbsp; | &nbsp; `Python 3.14+` &nbsp; | &nbsp; `Human-reviewed`
+
+[Quick start](#offline-quick-start) · [Live generation](#live-generation) · [Image workflow](#illustration-example) · [Full workflow](docs/WORKFLOW.md)
+
+</div>
 
 **From keyword research to multilingual article drafts, with an editor in control.**
 
@@ -77,15 +89,22 @@ The rest of the documented commands use the source-tree form. If installed, repl
 
 ## Offline quick start
 
-Run the first two steps without an API key or provider request:
+Run this complete example without an API key or provider request. The included decision approves **one synthetic example cluster**; it is not approval for production content.
 
 ```bash
 mkdir -p runs/demo
 PYTHONPATH=src python3 -m ruumi_seo_engine ingest examples/keywords.csv runs/demo/keywords.normalized.csv
 PYTHONPATH=src python3 -m ruumi_seo_engine cluster runs/demo/keywords.normalized.csv runs/demo/clusters
+PYTHONPATH=src python3 -m ruumi_seo_engine review-check \
+  runs/demo/clusters/clusters.review.csv examples/decisions.json \
+  examples/allowlist.json runs/demo/approved.csv
+PYTHONPATH=src python3 -m ruumi_seo_engine generate \
+  runs/demo/approved.csv runs/demo/output examples/allowlist.json \
+  --clustered runs/demo/clusters/keywords.clustered.csv --max-articles 1
+PYTHONPATH=src python3 -m ruumi_seo_engine status runs/demo/output/checkpoint.jsonl
 ```
 
-Inspect the generated `runs/demo/clusters/clusters.review.csv`, prepare human approval decisions, then use `review-check` and offline/mock `generate` as described in the [CLI guide](docs/CLI.md). Copy actual cluster IDs from the output rather than inventing them. The mock output is suitable for exercising the workflow only.
+The example writes `runs/demo/output/articles.json`, `articles.ndjson`, `checkpoint.jsonl` and `run_report.json`. Inspect the `completed` checkpoint event; the mock content is for testing only. For a real batch, review `clusters.review.csv` and create your own decisions using its actual cluster IDs. To rerun an existing output directory, review the [resume instructions](docs/CLI.md#3-generate-and-resume) rather than overwriting its checkpoint.
 
 ## Live generation
 
@@ -131,6 +150,27 @@ PYTHONPATH=src python3 -m ruumi_seo_engine generate \
 ```
 
 The usual Ruumi illustration workflow uses Gemini through Orca, then exports compressed **1520×640 WebP**. These steps are manual and separate from `ruumi-seo`. Nothing is automatically published to a CMS.
+
+## Illustration example
+
+Use the approved article's subject to prepare a distinct scene. For a room-handover article, an operator could enter this prompt in the authorized Gemini chat inside Orca:
+
+```text
+Create a wide editorial illustration of a landlord and tenant checking a room
+inventory together in a bright Malaysian home. Show house keys, a blank
+document and natural gestures. Origami folded felt paper and painterly
+brushwork, orange #F74D17 and teal #1D5852 on warm paper. Keep the people
+and key objects in the centre for a 1520×640 crop. No text, logos, fake app
+interface, government marks or readable identity details.
+```
+
+1. Use the authorized existing Orca browser tab and Gemini chat. Follow the user's instructions about tab reuse.
+2. Wait for the actual illustration, download the full-size file through the UI and open it to check the scene.
+3. Preserve the original outside the delivery package. Crop proportionally, export compressed 1520×640 WebP with a separate image tool, and inspect the result.
+4. Add accurate EN/BM/ZH alt text and root-relative image paths to the article. Record provenance and any rights limitations honestly.
+5. Assemble the delivery folder and ZIP, then run `validate-delivery`. The validator confirms image decoding and package consistency; it does not create or visually review the image.
+
+See the [full illustration and delivery procedure](docs/WORKFLOW.md#4-gemini-illustrations-through-orca). The prompt is an example, not a command implemented by `ruumi-seo`.
 
 Approved `topic_candidate` and `editorial_notes` are passed to live generation as editorial model input, not enforced policy. See the engineering review for remaining gaps and the CLI guide for delivery validation.
 

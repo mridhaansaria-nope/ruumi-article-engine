@@ -21,7 +21,7 @@ Review `clusters.review.csv` and `keywords.clustered.csv`. Clustering is heurist
   "COPY_ACTUAL_CLUSTER_ID": {
     "review_status": "approved",
     "reviewed_by": "editor-name",
-    "categoryId": "550e8400-e29b-41d4-a716-446655440000",
+    "category_id": "550e8400-e29b-41d4-a716-446655440000",
     "editorial_notes": "Worked example; hypothetical values; verify calculations."
   }
 }
