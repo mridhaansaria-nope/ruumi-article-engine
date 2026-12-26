@@ -919,7 +919,7 @@ class H1054WriterIntegrationTests(unittest.TestCase):
         result = run_marketing_skill(intent, config=cfg, provider=BadLiveProvider())
         self.assertEqual(result["package"]["generation"]["origin"], "live_provider")
         hs04_details = [hs["detail"] for hs in result["review"]["inspection"]["hard_stops"] if hs["code"] == "HS04"]
-        self.assertTrue(any("Stub mock [UNVERIFIED]" in d for d in hs04_details))
+        self.assertTrue(any("Mock stub [UNVERIFIED]" in d for d in hs04_details))
         self.assertFalse(result["review"]["calibration_pass"])
 
     def test_cli_marketing_dahl_loopback_and_guards(self):
@@ -1028,7 +1028,7 @@ class H1054WriterIntegrationTests(unittest.TestCase):
 
         # Verify persona, authority boundary, and Publisher separation.
         self.assertEqual(brief["persona"]["persona_id"], "independent_editorial_reviewer")
-        self.assertIn("Editor Independen Ruumi", brief["persona"]["role_title"])
+        self.assertIn("Independent Ruumi Editor", brief["persona"]["role_title"])
         self.assertFalse(brief["persona"]["publisher_authorization"])
         self.assertEqual(review["authority"]["scope"], "editorial_assessment_only")
         self.assertFalse(review["authority"]["publisher_authorized"])
@@ -1445,6 +1445,393 @@ class H1054ThreeReviewerOrchestrationTests(unittest.TestCase):
             self.assertFalse(panel["auto_approval_applied"])
             self.assertFalse(panel["counts_as_human_signoff"])
             self.assertFalse(result["review"]["release_ready"])
+
+
+class H1054BundleIntegrityTests(unittest.TestCase):
+    def test_manifest_assets_hashes_and_no_machine_paths(self):
+        import re
+
+        repo_root = Path(__file__).resolve().parent.parent
+        manifest_path = repo_root / "skills" / "ruumi-arc" / "manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        self.assertEqual(manifest["bundle_id"], "ruumi-arc-bundle")
+        self.assertEqual(manifest["skill_name"], "ruumi-arc")
+        self.assertEqual(manifest["entry_point"], "skills/ruumi-arc/SKILL.md")
+        self.assertTrue((repo_root / manifest["entry_point"]).is_file())
+        self.assertGreaterEqual(len(manifest["assets"]), 14)
+
+        machine_path_re = re.compile(r"/home/|/Users/|/root/")
+        for entry in manifest["assets"]:
+            asset_path = repo_root / entry["path"]
+            self.assertTrue(asset_path.is_file(), f"Missing bundled asset: {entry['path']}")
+            raw = asset_path.read_bytes()
+            self.assertEqual(len(raw), entry["bytes"], f"Byte size mismatch for {entry['path']}")
+            self.assertEqual(hashlib.sha256(raw).hexdigest(), entry["sha256"], f"SHA-256 mismatch for {entry['path']}")
+            text = raw.decode("utf-8")
+            # Avoid matching the literal regex definition in this test file itself.
+            if entry["path"] != "tests/test_h1054_marketing.py":
+                self.assertIsNone(machine_path_re.search(text), f"Machine path leaked in {entry['path']}")
+
+        # Manifest itself must contain no machine paths.
+        self.assertIsNone(machine_path_re.search(manifest_path.read_text(encoding="utf-8")))
+
+    def test_bab_v2_public_internal_separation_and_editorial_checks(self):
+        import re
+
+        repo_root = Path(__file__).resolve().parent.parent
+        pub_path = repo_root / "docs" / "h1054" / "examples" / "move-out-bab-v2" / "public-articles.md"
+        raw = pub_path.read_bytes()
+        self.assertEqual(
+            hashlib.sha256(raw).hexdigest(),
+            "d47cea59f345ef80949322c2bdc450aef7d6e704c6728e5a97d05e9acda640a3",
+        )
+        text = raw.decode("utf-8")
+        for forbidden in ("Internal Review Record", "PUBLIC-BODY-START", "msg_50da73e09c0a"):
+            self.assertNotIn(forbidden, text)
+
+        parts = [p.strip() for p in re.split(r"\n---\n", text.strip()) if p.strip()]
+        self.assertEqual(len(parts), 3)
+        article = {"title": {}, "body": {}, "excerpt": {}}
+        for loc, part in zip(("en", "bm", "zh"), parts):
+            first_line, _, rest = part.partition("\n")
+            article["title"][loc] = first_line.lstrip("# ").strip()
+            article["body"][loc] = rest.strip()
+            article["excerpt"][loc] = article["title"][loc]
+
+        inspection = inspect_editorial_draft(
+            article,
+            locales=("en", "bm", "zh"),
+            require_disclaimer=True,
+            expected_ruumi_links=["https://ruumi.com.my/user-guide", "https://ruumi.com.my/property"],
+        )
+        self.assertTrue(inspection["automated_checks_clean"], inspection["hard_stops"])
+        self.assertEqual(
+            set(inspection["ruumi_links"]["verified_in_baseline"]),
+            {"https://ruumi.com.my/user-guide", "https://ruumi.com.my/property"},
+        )
+
+    def test_hs03_cjk_numbers_trailing_period_decimals_and_confirm_word(self):
+        # 1) CJK-adjacent numbers 850 vs 900 must trigger HS03.
+        mismatch = {
+            "title": {"en": "Deposit", "bm": "Deposit", "zh": "押金"},
+            "excerpt": {"en": "Deposit note", "bm": "Nota deposit", "zh": "押金说明"},
+            "body": {
+                "en": "The deposit is 850 ringgit.",
+                "bm": "Deposit ialah 850 ringgit.",
+                "zh": "押金为900令吉。",
+            },
+        }
+        res_mismatch = inspect_editorial_draft(mismatch, locales=("en", "bm", "zh"), require_disclaimer=False)
+        self.assertIn("HS03", {hs["code"] for hs in res_mismatch["hard_stops"]})
+        self.assertEqual(res_mismatch["locale_checks"]["zh"]["numbers"], ["900"])
+
+        # 2) Same CJK-adjacent number 850 across locales passes cleanly.
+        match_cjk = json.loads(json.dumps(mismatch))
+        match_cjk["body"]["zh"] = "押金为850令吉。"
+        res_cjk = inspect_editorial_draft(match_cjk, locales=("en", "bm", "zh"), require_disclaimer=False)
+        self.assertEqual(res_cjk["hard_stops"], [])
+        self.assertEqual(res_cjk["locale_checks"]["zh"]["numbers"], ["850"])
+
+        # 3) Trailing sentence period on RM850. equals RM850, and confirm. stays non-numeric.
+        trailing = {
+            "title": {"en": "Rent", "bm": "Sewa", "zh": "租金"},
+            "excerpt": {"en": "Rent note", "bm": "Nota sewa", "zh": "租金说明"},
+            "body": {
+                "en": "Please confirm. The deposit is RM850.",
+                "bm": "Sila sahkan. Deposit ialah RM850",
+                "zh": "请确认。押金为RM850。",
+            },
+        }
+        res_trailing = inspect_editorial_draft(trailing, locales=("en", "bm", "zh"), require_disclaimer=False)
+        self.assertEqual(res_trailing["hard_stops"], [])
+        for loc in ("en", "bm", "zh"):
+            self.assertEqual(res_trailing["locale_checks"][loc]["numbers"], ["rm850"])
+
+        # 4) Decimals and thousands separators remain supported and distinct.
+        decimals = {
+            "title": {"en": "Rent", "bm": "Sewa", "zh": "租金"},
+            "excerpt": {"en": "Rent note", "bm": "Nota sewa", "zh": "租金说明"},
+            "body": {
+                "en": "Monthly rent is RM1,200.50. Service fee is 10.5%.",
+                "bm": "Sewa bulanan ialah RM1200.50 dan caj ialah 10.5%.",
+                "zh": "月租为RM1,200.50。服务费为10.5%。",
+            },
+        }
+        res_dec = inspect_editorial_draft(decimals, locales=("en", "bm", "zh"), require_disclaimer=False)
+        self.assertEqual(res_dec["hard_stops"], [])
+        self.assertEqual(res_dec["locale_checks"]["en"]["numbers"], ["rm1200.50", "10.5%"])
+        self.assertEqual(res_dec["locale_checks"]["bm"]["numbers"], ["rm1200.50", "10.5%"])
+        self.assertEqual(res_dec["locale_checks"]["zh"]["numbers"], ["rm1200.50", "10.5%"])
+
+        # Decimal value difference must trigger HS03.
+        dec_mismatch = json.loads(json.dumps(decimals))
+        dec_mismatch["body"]["zh"] = "月租为RM1,200.75。服务费为10.5%。"
+        res_dec_bad = inspect_editorial_draft(dec_mismatch, locales=("en", "bm", "zh"), require_disclaimer=False)
+        self.assertIn("HS03", {hs["code"] for hs in res_dec_bad["hard_stops"]})
+
+        # Word-final rm before punctuation stays non-numeric (confirm., term., form.).
+        non_num = {
+            "title": {"en": "Check", "bm": "Semak", "zh": "确认"},
+            "excerpt": {"en": "Note", "bm": "Nota", "zh": "说明"},
+            "body": {
+                "en": "Please confirm. Read the term. Fill the form.",
+                "bm": "Sila sahkan. Baca syarat. Isi borang.",
+                "zh": "请确认。阅读条款。填写表格。",
+            },
+        }
+        res_non_num = inspect_editorial_draft(non_num, locales=("en", "bm", "zh"), require_disclaimer=False)
+        self.assertEqual(res_non_num["hard_stops"], [])
+        self.assertEqual(res_non_num["locale_checks"]["en"]["numbers"], [])
+
+    def test_bundled_markdown_relative_links_resolve(self):
+        import re
+
+        repo_root = Path(__file__).resolve().parent.parent
+        docs = [
+            repo_root / "docs" / "H1054-MARKETING.md",
+            repo_root / "docs" / "h1054" / "editorial-baseline.md",
+            repo_root / "docs" / "h1054" / "examples" / "move-out-bab-v2" / "README.md",
+            repo_root / "docs" / "h1054" / "examples" / "move-out-bab-v2" / "internal-review-record.md",
+            repo_root / "skills" / "ruumi-arc" / "SKILL.md",
+        ]
+        link_re = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
+        for doc in docs:
+            content = doc.read_text(encoding="utf-8")
+            for target in link_re.findall(content):
+                if target.startswith(("http://", "https://", "mailto:", "#")):
+                    continue
+                rel = target.split("#", 1)[0]
+                if not rel:
+                    continue
+                resolved = (doc.parent / rel).resolve()
+                self.assertTrue(resolved.exists(), f"Broken relative link in {doc.relative_to(repo_root)}: {target}")
+
+    def test_symlink_distribution_resolves_references_and_runs_cli_outside_checkout_without_pip(self):
+        import re
+        import shutil
+
+        repo_root = Path(__file__).resolve().parent.parent
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bundle_root = root / "bundle"
+            # Copy full relevant bundle layout (no .git, no .venv, no pip install).
+            for rel_dir in ("src/ruumi_seo_engine", "skills/ruumi-arc", "docs/h1054", "tests/fixtures/h1054"):
+                shutil.copytree(repo_root / rel_dir, bundle_root / rel_dir)
+            shutil.copy2(repo_root / "docs" / "H1054-MARKETING.md", bundle_root / "docs" / "H1054-MARKETING.md")
+
+            # Symlink skills/ruumi-arc into a simulated Codex skills directory while keeping bundle source.
+            codex_skills = root / "codex_home" / ".codex" / "skills"
+            codex_skills.mkdir(parents=True)
+            skill_link = codex_skills / "ruumi-arc"
+            skill_link.symlink_to(bundle_root / "skills" / "ruumi-arc", target_is_directory=True)
+
+            # Resolve references from physical symlink target.
+            physical_skill_dir = skill_link.resolve()
+            self.assertEqual(physical_skill_dir, (bundle_root / "skills" / "ruumi-arc").resolve())
+            resolved_repo = physical_skill_dir.parents[1]
+            self.assertEqual(resolved_repo, bundle_root.resolve())
+
+            skill_md = physical_skill_dir / "SKILL.md"
+            link_re = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
+            for target in link_re.findall(skill_md.read_text(encoding="utf-8")):
+                if target.startswith(("http://", "https://", "mailto:", "#")):
+                    continue
+                rel = target.split("#", 1)[0]
+                if rel:
+                    self.assertTrue((physical_skill_dir / rel).resolve().exists(), f"Unresolved link from symlink target: {target}")
+
+            # Verify manifest relative paths resolve cleanly from resolved_repo.
+            manifest = json.loads((physical_skill_dir / "manifest.json").read_text(encoding="utf-8"))
+            self.assertTrue((resolved_repo / manifest["entry_point"]).is_file())
+            self.assertTrue((resolved_repo / "docs/h1054/editorial-baseline.md").is_file())
+            self.assertTrue((resolved_repo / "tests/fixtures/h1054/rental_checklist_pas.md").is_file())
+
+            # Run CLI from an external working directory outside bundle_root via PYTHONPATH (no pip).
+            ext_dir = root / "external_workdir"
+            ext_dir.mkdir()
+            req_path = ext_dir / "request.json"
+            out_path = ext_dir / "result.json"
+            req_path.write_text(
+                json.dumps(
+                    {
+                        "intent_request": {
+                            "reader_intent": "Move out checklist before handing back keys in Malaysia",
+                            "intent_type": "transformation",
+                            "artifact_type": "guide",
+                            "risk_level": "low",
+                            "audience": "Tenants moving out of a Malaysian rental home",
+                            "decision_stage": "before_move_out",
+                            "useful_action": "Document unit condition, settle utilities, and record key handover",
+                            "primary_keyword": "move out checklist malaysia",
+                            "locales": ["en", "bm", "zh"],
+                            "categoryId": "550e8400-e29b-41d4-a716-446655440000",
+                            "expected_ruumi_links": [
+                                "https://ruumi.com.my/user-guide",
+                                "https://ruumi.com.my/property",
+                            ],
+                            "evidence_ledger": [],
+                        }
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+            proc = subprocess.run(
+                [sys.executable, "-m", "ruumi_seo_engine", "marketing", "--request", str(req_path), "--output", str(out_path)],
+                cwd=ext_dir,
+                env={"PYTHONPATH": str(resolved_repo / "src"), "PATH": "/usr/local/bin:/usr/bin:/bin"},
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            result = json.loads(out_path.read_text(encoding="utf-8"))
+            self.assertEqual(result["skill"], "ruumi-marketing")
+            self.assertEqual(result["package"]["generation"]["origin"], "mock_offline")
+            self.assertEqual(result["review"]["three_reviewer_panel"]["panel_mode"], "automated_offline_panel")
+            self.assertTrue(result["review"]["three_reviewer_panel"]["all_briefs_distinct"])
+            self.assertFalse(result["review"]["calibration_pass"])
+            self.assertFalse(result["review"]["release_ready"])
+
+    def test_writer_prompt_preserves_ledger_reviewer_and_review_blocks_missing_reviewer(self):
+        from ruumi_seo_engine.config import EngineConfig
+        from ruumi_seo_engine.marketing import build_writer_prompt
+
+        meta, _, article = _load_passing_fixture()
+        brief = plan_marketing_brief(meta["intent_request"])
+        cfg = EngineConfig(category_allowlist=(brief["categoryId"],))
+        prompt = build_writer_prompt(brief, cfg)
+
+        # Reviewer and specific_claim fields must survive build_writer_prompt intact.
+        self.assertEqual(prompt["evidence_ledger"][0]["reviewer"], "REIN")
+        self.assertEqual(prompt["evidence_ledger"][1]["reviewer"], "REIN")
+        self.assertTrue(prompt["evidence_ledger"][0]["specific_claim"])
+        audit = validate_evidence_ledger(prompt["evidence_ledger"], require_reviewer=True)
+        self.assertEqual(audit["missing_reviewers"], [])
+        self.assertTrue(audit["valid"])
+
+        # Removing reviewer from a verified claim must block release even if evidence_ledger_reviewed=True.
+        bad_intent = json.loads(json.dumps(meta["intent_request"]))
+        bad_intent["evidence_ledger"][0]["reviewer"] = ""
+        bad_brief = plan_marketing_brief(bad_intent)
+        bad_pkg = write_marketing_package(bad_brief, article_override=article)
+        digest = bad_pkg["package_digest"]
+        ctx = {
+            "multilingual": True,
+            "metadata_preview_verified": True,
+            "evidence_ledger_reviewed": True,
+            "mandatory_checks_complete": True,
+            "native_bm_signoff": {"reviewer": "native-bm-reviewer", "date": "2026-12-26"},
+            "native_zh_signoff": {"reviewer": "native-zh-reviewer", "date": "2026-12-26"},
+            "human_review": {"reviewer": "editor-lead", "manual_fact_check_completed": True},
+            "engine_validation_only": False,
+            "deadline_reached": True,
+            "votes": [
+                {"reviewer": "rev-1", "decision": "approve", "package_digest": digest},
+                {"reviewer": "rev-2", "decision": "approve", "package_digest": digest},
+                {"reviewer": "rev-3", "decision": "reject", "package_digest": digest},
+            ],
+        }
+        review = review_marketing_package(bad_pkg, dimension_scores=meta["dimension_scores"], release_context=ctx)
+        self.assertEqual(review["inspection"]["evidence_audit"]["missing_reviewers"], ["C1"])
+        self.assertIn("evidence_ledger_reviewer_missing", review["rubric"]["release_blockers"])
+        self.assertFalse(review["vote_result"]["passed"])
+        self.assertFalse(review["release_ready"])
+
+    def test_ledger_reviewer_rejects_placeholders_and_allows_valid_reviewers_on_ready_package(self):
+        meta, _, article = _load_passing_fixture()
+
+        def make_ready_ctx(digest):
+            return {
+                "multilingual": True,
+                "metadata_preview_verified": True,
+                "evidence_ledger_reviewed": True,
+                "mandatory_checks_complete": True,
+                "native_bm_signoff": {"reviewer": "native-bm-reviewer", "date": "2026-12-26"},
+                "native_zh_signoff": {"reviewer": "native-zh-reviewer", "date": "2026-12-26"},
+                "human_review": {"reviewer": "editor-lead", "manual_fact_check_completed": True},
+                "engine_validation_only": False,
+                "deadline_reached": True,
+                "votes": [
+                    {"reviewer": "rev-1", "decision": "approve", "package_digest": digest},
+                    {"reviewer": "rev-2", "decision": "approve", "package_digest": digest},
+                    {"reviewer": "rev-3", "decision": "reject", "package_digest": digest},
+                ],
+            }
+
+        # Valid reviewer control passes all gates.
+        for valid_name in ("REIN", "Alice Tan", "editor-lead"):
+            with self.subTest(valid_reviewer=valid_name):
+                ok_intent = json.loads(json.dumps(meta["intent_request"]))
+                ok_intent["evidence_ledger"][0]["reviewer"] = valid_name
+                ok_pkg = write_marketing_package(plan_marketing_brief(ok_intent), article_override=article)
+                ok_review = review_marketing_package(
+                    ok_pkg,
+                    dimension_scores=meta["dimension_scores"],
+                    release_context=make_ready_ctx(ok_pkg["package_digest"]),
+                )
+                self.assertEqual(ok_review["inspection"]["evidence_audit"]["missing_reviewers"], [])
+                self.assertTrue(ok_review["vote_result"]["passed"])
+                self.assertTrue(ok_review["release_ready"])
+                self.assertFalse(ok_review["auto_publish_activated"])
+
+        # Common placeholders (including case, whitespace, NFKC, brackets, and non-strings) must block.
+        placeholders = [
+            "",
+            "   ",
+            "TBD",
+            "  tbd  ",
+            "TbD",
+            "ＴＢＤ",
+            "[TBD]",
+            "placeholder",
+            "PLACEHOLDER",
+            "  Placeholder  ",
+            "pending",
+            "PENDING",
+            "Pending  Review",
+            "none",
+            "null",
+            "N/A",
+            "unknown",
+            "unassigned",
+            "anonymous",
+            "reviewer",
+            "---",
+            "???",
+            None,
+            123,
+        ]
+        for bad_name in placeholders:
+            with self.subTest(placeholder_reviewer=bad_name):
+                bad_intent = json.loads(json.dumps(meta["intent_request"]))
+                bad_intent["evidence_ledger"][0]["reviewer"] = bad_name
+                bad_pkg = write_marketing_package(plan_marketing_brief(bad_intent), article_override=article)
+                bad_review = review_marketing_package(
+                    bad_pkg,
+                    dimension_scores=meta["dimension_scores"],
+                    release_context=make_ready_ctx(bad_pkg["package_digest"]),
+                )
+                self.assertEqual(bad_review["inspection"]["evidence_audit"]["missing_reviewers"], ["C1"])
+                self.assertIn("evidence_ledger_reviewer_missing", bad_review["rubric"]["release_blockers"])
+                self.assertFalse(bad_review["vote_result"]["passed"])
+                self.assertFalse(bad_review["release_ready"])
+                self.assertFalse(bad_review["auto_publish_activated"])
+
+    def test_fixture_parser_skips_leading_disclaimer_for_excerpt_while_keeping_body_disclaimer(self):
+        md_text = (Path(__file__).parent / "fixtures" / "h1054" / "rental_checklist_pas.md").read_text(encoding="utf-8")
+        sections = parse_markdown_trilingual_fixture(md_text)
+        self.assertTrue(sections["en"]["excerpt"].startswith("You’ve found a place"))
+        self.assertTrue(sections["bm"]["excerpt"].startswith("Anda sudah menjumpai rumah sewa"))
+        self.assertTrue(sections["zh"]["excerpt"].startswith("你找到了一间租金符合预算的房子"))
+        # Disclaimer must stay intact inside each body.
+        self.assertIn("does not constitute legal advice", sections["en"]["body"])
+        self.assertIn("bukan nasihat undang-undang", sections["bm"]["body"])
+        self.assertIn("不构成法律意见", sections["zh"]["body"])
+
+        # Section with only a disclaimer paragraph falls back safely instead of raising.
+        only_disc = "## EN · Sample\n\nThis guide is for general guidance and does not constitute legal advice.\n"
+        parsed = parse_markdown_trilingual_fixture(only_disc)
+        self.assertIn("does not constitute legal advice", parsed["en"]["excerpt"])
 
 
 if __name__ == "__main__":

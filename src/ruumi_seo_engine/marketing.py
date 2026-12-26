@@ -23,6 +23,7 @@ from .editorial import (
     RELEASE_VOTE_EXPECTED_REVIEWERS,
     RELEASE_VOTE_QUORUM,
     RUUMI_LINK_REGISTRY,
+    _DISCLAIMER_PATTERNS,
     classify_rubric_applicability,
     evaluate_release_votes,
     filter_competitor_urls,
@@ -82,8 +83,8 @@ class StrategyCatalogStatus:
     loaded_count: int = 0
     strategies: dict = field(default_factory=dict)
     gap_note: str = (
-        "Katalog 46 strategi yang dirujuk dalam plan H-1054 belum tersedia secara lokal; "
-        "jangan mengarang ID atau kontrak strategi."
+        "The 46-strategy catalog referenced in the H-1054 plan is not available locally; "
+        "do not fabricate strategy IDs or contracts."
     )
 
     def to_dict(self):
@@ -183,7 +184,11 @@ def parse_markdown_trilingual_fixture(md_text):
         end = matches[idx + 1].start() if idx + 1 < len(matches) else len(md_text)
         body = md_text[start:end].strip()
         paragraphs = [p.strip() for p in re.split(r"\n\s*\n", body) if p.strip()]
-        excerpt = paragraphs[0] if paragraphs else title
+        disclaimer_re = _DISCLAIMER_PATTERNS.get(locale)
+        content_paragraphs = [
+            p for p in paragraphs if not (disclaimer_re and disclaimer_re.search(p))
+        ]
+        excerpt = content_paragraphs[0] if content_paragraphs else (paragraphs[0] if paragraphs else title)
         sections[locale] = {"title": title, "body": body, "excerpt": excerpt}
     return sections
 
@@ -218,7 +223,7 @@ def plan_marketing_brief(intent_request, *, competitor_domains=(), strategy_cata
             "status": "unresolved_catalog_gap",
             "contract": None,
             "catalog": catalog.to_dict(),
-            "note": f"Strategy ID '{requested_strategy_id}' tidak ditemukan dalam katalog lokal.",
+            "note": f"Strategy ID '{requested_strategy_id}' was not found in the local catalog.",
         }
     else:
         strategy_info = {
@@ -308,6 +313,8 @@ def build_writer_prompt(brief, engine_cfg):
             "jurisdiction": entry.get("jurisdiction"),
             "verification_status": entry.get("verification_status"),
             "material": entry.get("material"),
+            "specific_claim": entry.get("specific_claim"),
+            "reviewer": entry.get("reviewer"),
             "must_not_state_as_fact": str(entry.get("verification_status") or "").lower() == "unverified",
             "notes": entry.get("notes"),
         }
@@ -461,62 +468,61 @@ def write_marketing_package(brief, *, article_override=None, config=None, provid
 REVIEWER_PERSONAS = {
     "independent_editorial_reviewer": {
         "persona_id": "independent_editorial_reviewer",
-        "role_title": "Editor Independen Ruumi untuk Pembaca Malaysia",
+        "role_title": "Independent Ruumi Editor for Malaysian Readers",
         "mandate": (
-            "Menilai keselarasan intent pembaca Malaysia, ketepatan formula copywriting terpilih, "
-            "manfaat asli dan kedalaman praktis, keterbacaan, struktur SEO/GEO/AEO, serta menyusun "
-            "putusan editorial dan instruksi revisi berbasis bukti."
+            "Assess Malaysian reader-intent alignment, fit of the selected copywriting formula, "
+            "original value and practical depth, readability, and SEO/GEO/AEO structure, and produce "
+            "an evidence-based editorial decision with actionable revision instructions."
         ),
         "focus_dimensions": ["intent", "original_value", "readability", "seo_geo_aeo"],
         "focus_hard_stops": ["HS05", "HS07", "HS08", "HS10"],
         "independence_rule": (
-            "Menilai secara independen atas snapshot paket versi tunggal (computed_package_digest); "
-            "tidak bergantung pada suara reviewer lain."
+            "Evaluate independently against a single versioned package snapshot (computed_package_digest); "
+            "do not rely on other reviewers' votes."
         ),
         "authority_boundary": (
-            "Hanya melakukan penilaian editorial (editorial assessment). Tidak memiliki otorisasi Publisher, "
-            "tidak boleh menulis/menerbitkan ke CMS, mengatur jadwal, mengubah kebijakan voting 2 dari 3, "
-            "atau menghapus hard stop tanpa bukti."
+            "Editorial assessment only. No Publisher authorization; cannot write or publish to CMS, "
+            "modify schedules, override the fixed 2-of-3 voting policy, or waive hard stops without evidence."
         ),
         "publisher_authorization": False,
     },
     "evidence_and_risk_reviewer": {
         "persona_id": "evidence_and_risk_reviewer",
-        "role_title": "Reviewer Independen Bukti, Risiko & Kepatuhan Malaysia",
+        "role_title": "Independent Evidence, Risk & Compliance Reviewer (Malaysia)",
         "mandate": (
-            "Memeriksa evidence ledger, sumber primer resmi beserta tanggal berlaku dan yurisdiksi Malaysia, "
-            "tautan Ruumi terverifikasi, pengecualian domain kompetitor, disclaimer bukan nasihat hukum, "
-            "serta klaim berlebihan atau berisiko tinggi."
+            "Verify the evidence ledger, official primary sources with effective dates and Malaysian jurisdiction, "
+            "verified Ruumi links, competitor domain exclusions, non-legal-advice disclaimers, "
+            "and overstated or high-risk claims."
         ),
         "focus_dimensions": ["evidence"],
         "focus_hard_stops": ["HS01", "HS02", "HS06", "HS09"],
         "independence_rule": (
-            "Menilai bukti secara independen atas computed_package_digest yang sama; klaim material tanpa bukti "
-            "tetap menahan rilis meski mayoritas setuju."
+            "Evaluate evidence independently against the same computed_package_digest; unverified material claims "
+            "hold release even if a majority approves."
         ),
         "authority_boundary": (
-            "Hanya melakukan penilaian bukti dan risiko. Tidak memiliki otorisasi Publisher, akses CMS, "
-            "atau izin melewati hard stop."
+            "Evidence and risk assessment only. No Publisher authorization, CMS access, "
+            "or permission to bypass hard stops."
         ),
         "publisher_authorization": False,
     },
     "multilingual_parity_reviewer": {
         "persona_id": "multilingual_parity_reviewer",
-        "role_title": "Reviewer Independen Kesetaraan EN / BM Malaysia / ZH-MY Simplified",
+        "role_title": "Independent EN / BM Malaysia / ZH-MY Simplified Parity Reviewer",
         "mandate": (
-            "Memastikan kesetaraan fakta, angka, jumlah langkah, tautan Ruumi, dan disclaimer lintas "
-            "EN, BM Malaysia (istilah PRPM/register formal), dan ZH-MY Simplified (glosarium konsisten, "
-            "minim code-switching EN)."
+            "Verify parity of facts, numbers, step counts, Ruumi links, and disclaimers across "
+            "EN, BM Malaysia (formal register and PRPM terminology), and ZH-MY Simplified (consistent glossary, "
+            "minimal English code-switching)."
         ),
         "focus_dimensions": ["multilingual"],
         "focus_hard_stops": ["HS03", "HS04"],
         "independence_rule": (
-            "Menilai kelengkapan dan kelokalan tiap bahasa secara independen atas computed_package_digest "
-            "yang sama; tidak menggantikan sign-off penutur asli manusia untuk release_ready."
+            "Evaluate completeness and localization independently against the same computed_package_digest; "
+            "does not replace human native-speaker sign-off for release_ready."
         ),
         "authority_boundary": (
-            "Hanya melakukan penilaian kesetaraan dan kelokalan bahasa. Tidak memiliki otorisasi Publisher "
-            "atau pengganti sign-off penutur asli manusia."
+            "Language parity and localization assessment only. No Publisher authorization "
+            "and no substitute for human native-speaker sign-off."
         ),
         "publisher_authorization": False,
     },
@@ -554,7 +560,7 @@ def build_reviewer_brief(package, *, computed_digest, persona_id="independent_ed
     payload = {
         "persona": {
             **REVIEWER_PERSONAS[persona_id],
-            "audience_context": "Pembaca Malaysia (EN, BM Malaysia, ZH-MY Simplified)",
+            "audience_context": "Malaysian readers (EN, BM Malaysia, ZH-MY Simplified)",
         },
         "peer_personas": [
             {
@@ -614,7 +620,7 @@ def build_reviewer_brief(package, *, computed_digest, persona_id="independent_ed
         "check_order": list(REVIEWER_CHECK_ORDER),
         "rubric_and_thresholds": {
             "weights": {k: float(v) for k, v in DIMENSION_WEIGHTS.items()},
-            "single_language_rule": "Untuk satu bahasa, dimensi multilingual dikeluarkan dan 5 dimensi inti dinormalisasi ke 100%.",
+            "single_language_rule": "For single-language articles, exclude the multilingual dimension and renormalize the 5 core dimensions to 100%.",
             "calibration_min_weighted_score_unrounded": float(CALIBRATION_MIN_WEIGHTED_SCORE),
             "calibration_min_core_score": CALIBRATION_MIN_CORE_SCORE,
             "calibration_min_evidence_score": CALIBRATION_MIN_EVIDENCE_SCORE,
@@ -652,21 +658,21 @@ def _build_revision_instructions(inspection, rubric, vote_result, package_digest
             "priority": "blocker",
             "target": "package_version",
             "code": "DIGEST_MISMATCH",
-            "action": "Hitung ulang dan versi ulang paket melalui Writer, lalu lakukan voting ulang pada digest baru.",
+            "action": "Recompute and re-version the package through Writer, then re-vote on the new digest.",
         })
     if evidence_ledger_mismatch:
         instructions.append({
             "priority": "blocker",
             "target": "evidence_ledger",
             "code": "LEDGER_MISMATCH",
-            "action": "Samakan evidence_ledger pada brief dan package sebelum review ulang.",
+            "action": "Align evidence_ledger on brief and package before re-reviewing.",
         })
     for hs in inspection.get("hard_stops") or ():
         instructions.append({
             "priority": "hard_stop",
             "target": hs.get("locale") or "all_locales",
             "code": hs.get("code"),
-            "action": f"Tutup {hs.get('code')}: {hs.get('detail')}",
+            "action": f"Resolve {hs.get('code')}: {hs.get('detail')}",
         })
     for warn in inspection.get("warnings") or ():
         instructions.append({
@@ -681,7 +687,7 @@ def _build_revision_instructions(inspection, rubric, vote_result, package_digest
                 "priority": "release_gate",
                 "target": "release_readiness",
                 "code": blocker,
-                "action": f"Lengkapi syarat rilis: {blocker}.",
+                "action": f"Complete release requirement: {blocker}.",
             })
     if vote_result is not None:
         for blocker in vote_result.get("blockers") or ():
@@ -689,7 +695,7 @@ def _build_revision_instructions(inspection, rubric, vote_result, package_digest
                 "priority": "voting_gate",
                 "target": "voting",
                 "code": blocker,
-                "action": f"Selesaikan penghambat voting: {blocker}.",
+                "action": f"Resolve voting blocker: {blocker}.",
             })
     return instructions
 
@@ -706,21 +712,21 @@ def _build_persona_revision_instructions(persona_id, focused_hard_stops, *, pack
             "priority": "blocker",
             "target": "package_version",
             "code": "DIGEST_MISMATCH",
-            "action": "Versi paket berubah; buat ulang paket dan evaluasi ulang ketiga persona pada digest yang sama.",
+            "action": "Package version changed; rebuild the package and re-evaluate all three personas on the same digest.",
         })
     if evidence_ledger_mismatch:
         items.append({
             "priority": "blocker",
             "target": "evidence_ledger",
             "code": "LEDGER_MISMATCH",
-            "action": "Samakan evidence_ledger pada brief dan package sebelum penilaian ulang.",
+            "action": "Align evidence_ledger on brief and package before re-evaluation.",
         })
     for hs in focused_hard_stops:
         items.append({
             "priority": "hard_stop",
             "target": hs.get("locale") or "all_locales",
             "code": hs.get("code"),
-            "action": f"Tutup {hs.get('code')}: {hs.get('detail')}",
+            "action": f"Resolve {hs.get('code')}: {hs.get('detail')}",
         })
     if persona_id == "independent_editorial_reviewer" and not inspection.get("engine_contract_valid"):
         err = inspection.get("engine_contract_error")
@@ -729,7 +735,7 @@ def _build_persona_revision_instructions(persona_id, focused_hard_stops, *, pack
                 "priority": "contract",
                 "target": "engine_contract",
                 "code": "CONTRACT_INVALID",
-                "action": f"Perbaiki kontrak artikel: {err}",
+                "action": f"Fix article contract: {err}",
             })
     if persona_id == "evidence_and_risk_reviewer":
         for missing_url in (inspection.get("ruumi_links") or {}).get("missing_expected_ruumi_links") or ():
@@ -737,7 +743,7 @@ def _build_persona_revision_instructions(persona_id, focused_hard_stops, *, pack
                 "priority": "advisory",
                 "target": "ruumi_links",
                 "code": "MISSING_RUUMI_LINK",
-                "action": f"Tambahkan tautan Ruumi terverifikasi pada bagian relevan: {missing_url}",
+                "action": f"Add verified Ruumi link in a relevant section: {missing_url}",
             })
     if persona_id == "multilingual_parity_reviewer":
         for loc, check in (inspection.get("locale_checks") or {}).items():
@@ -958,21 +964,21 @@ def orchestrate_three_reviewers(
     if callback_count == 0:
         panel_mode = "automated_offline_panel"
         mode_note = (
-            "Ketiga persona dijalankan di atas satu mesin inspeksi lokal deterministik yang dibagi ke tiga brief/view "
-            "peran (bukan tiga LLM live terpisah dan bukan tiga reviewer manusia independen). Hasil ini tidak "
-            "melakukan auto-approval voting rilis dan tidak menggantikan sign-off manusia."
+            "All three personas run over one deterministic local inspection engine split into three role-scoped "
+            "briefs/views (not three separate live LLMs and not three independent human reviewers). This result "
+            "never auto-approves release voting and never substitutes for human sign-off."
         )
     elif callback_count == len(REVIEWER_PERSONAS):
         panel_mode = "external_callback_panel"
         mode_note = (
-            "Ketiga persona dijalankan melalui callback terisolasi pada snapshot identik; hasil tetap terikat digest, "
-            "tidak melakukan auto-approval, dan tidak menggantikan sign-off manusia."
+            "All three personas ran via isolated callbacks on identical snapshots; results remain bound to the "
+            "digest, never auto-approve release voting, and never substitute for human sign-off."
         )
     else:
         panel_mode = "mixed_panel"
         mode_note = (
-            "Sebagian persona memakai callback eksternal dan sebagian pemeriksaan offline terisolasi; tidak melakukan "
-            "auto-approval dan tidak menggantikan sign-off manusia."
+            "Some personas used external callbacks and others used isolated offline checks; results never "
+            "auto-approve release voting and never substitute for human sign-off."
         )
 
     return {
@@ -1069,9 +1075,11 @@ def review_marketing_package(
 
     votes = ctx.get("votes")
     vote_result = None
+    has_missing_ledger_reviewers = bool(inspection["evidence_audit"]["missing_reviewers"])
     if votes is not None:
         mandatory_checks_complete = bool(
             inspection["automated_checks_clean"]
+            and not has_missing_ledger_reviewers
             and ctx.get("mandatory_checks_complete", False)
             and dimension_scores is not None
         )
@@ -1119,6 +1127,10 @@ def review_marketing_package(
             rubric["release_ready"] = False
         if not three_reviewer_panel["all_callbacks_valid"]:
             rubric["release_blockers"].append("reviewer_panel_invalid_callback_response")
+            rubric["release_ready"] = False
+        if has_missing_ledger_reviewers:
+            if "evidence_ledger_reviewer_missing" not in rubric["release_blockers"]:
+                rubric["release_blockers"].append("evidence_ledger_reviewer_missing")
             rubric["release_ready"] = False
 
     revision_round = int(brief.get("revision_round", 0))

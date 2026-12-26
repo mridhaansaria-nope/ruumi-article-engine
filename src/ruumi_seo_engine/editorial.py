@@ -21,37 +21,37 @@ FORMULAS = {
     "AIDA": {
         "name": "AIDA",
         "sequence": ("Attention", "Interest", "Desire", "Action"),
-        "when_to_use": "Pengenalan dengan tindakan lanjutan yang relevan",
+        "when_to_use": "Introduction with a relevant follow-up action",
         "prerequisites": (),
     },
     "PAS": {
         "name": "PAS",
         "sequence": ("Problem", "Agitate", "Solution"),
-        "when_to_use": "Masalah jelas, dampak proporsional tanpa mempermalukan, solusi praktis",
+        "when_to_use": "Clear problem, proportionate impact without shaming, practical solution",
         "prerequisites": (),
     },
     "FAB": {
         "name": "FAB",
         "sequence": ("Features", "Advantages", "Benefits"),
-        "when_to_use": "Penjelasan fitur dengan fungsi dan manfaat yang dapat dibuktikan",
+        "when_to_use": "Feature explanation with verifiable function and benefit",
         "prerequisites": ("verifiable_features",),
     },
     "BAB": {
         "name": "BAB",
         "sequence": ("Before", "After", "Bridge"),
-        "when_to_use": "Panduan yang memperlihatkan kondisi sekarang, hasil realistis, dan langkah penghubung",
+        "when_to_use": "Guide showing current state, realistic outcome, and bridging steps",
         "prerequisites": (),
     },
     "PASTOR": {
         "name": "PASTOR",
         "sequence": ("Problem", "Amplify", "Solution", "Testimony", "Offer", "Response"),
-        "when_to_use": "Artikel persuasif panjang atau sales page dengan bukti sosial terverifikasi dan penawaran jelas",
+        "when_to_use": "Long persuasive article or sales page with verified social proof and a clear offer",
         "prerequisites": ("verified_testimony", "clear_offer"),
     },
     "ABT": {
         "name": "ABT",
         "sequence": ("And", "But", "Therefore"),
-        "when_to_use": "Panduan dengan satu titik balik: bangun konteks, jelaskan hambatan, lalu tarik langkah berikutnya",
+        "when_to_use": "Guide with one turning point: build context, explain the obstacle, derive the next step",
         "prerequisites": (),
     },
 }
@@ -95,17 +95,29 @@ _INVALID_REVIEWER_NAMES = frozenset({
     "reviewer",
 })
 
+_INVALID_LEDGER_REVIEWER_NAMES = _INVALID_REVIEWER_NAMES | frozenset({
+    "tbd",
+    "todo",
+    "fixme",
+    "placeholder",
+    "pending",
+    "pending review",
+    "unassigned",
+    "coming soon",
+    "xxx",
+})
+
 HARD_STOP_DEFS = {
-    "HS01": "Klaim hukum, pajak, biaya, finansial, kesehatan, atau keselamatan material belum diverifikasi ke sumber primer resmi pada tanggal berlaku.",
-    "HS02": "Pernyataan berlebihan atau mutlak tanpa dasar sumber yang memadai.",
-    "HS03": "Fakta, angka, langkah, tabel, atau disclaimer berbeda antar-locale.",
-    "HS04": "Locale wajib hilang, placeholder belum diisi, karakter rusak, atau komentar/kode internal bocor.",
-    "HS05": "Plagiarisme, salinan tanpa atribusi, atau nilai tambah tidak jelas.",
-    "HS06": "Sumber, kutipan, data, testimoni, atau gambar dikarang; tautan rusak atau hanya homepage untuk klaim spesifik.",
-    "HS07": "Konten hasil AI belum melewati pemeriksaan fakta manual (termasuk title, meta description, structured data, alt text).",
-    "HS08": "Klaim sudah tervalidasi hanya berdasarkan validate/validate-delivery engine.",
-    "HS09": "Saran hukum/finansial personal tanpa disclaimer dan batas lingkup, atau saran berbahaya.",
-    "HS10": "Mengorbankan akurasi demi SEO, keyword stuffing, atau halaman khusus mesin AI.",
+    "HS01": "Material legal, tax, fee, financial, health, or safety claim is not verified against an official primary source as of its effective date.",
+    "HS02": "Overstated or absolute claim without sufficient supporting evidence.",
+    "HS03": "Facts, numbers, steps, tables, or disclaimers differ across locales.",
+    "HS04": "Required locale is missing, placeholders are unfilled, replacement characters appear, or internal comments/code leaked.",
+    "HS05": "Plagiarism, unattributed copying, or unclear original value.",
+    "HS06": "Fabricated source, quote, data, testimony, or image; broken link or homepage-only URL for a specific claim.",
+    "HS07": "AI-generated content has not passed manual fact-checking (including title, meta description, structured data, and alt text).",
+    "HS08": "Claim of validation based solely on engine validate/validate-delivery checks.",
+    "HS09": "Personalized legal or financial advice without disclaimer and scope boundaries, or unsafe guidance.",
+    "HS10": "Trading accuracy for SEO, keyword stuffing, or AI-only pages unsupported by Google guidance.",
 }
 
 # Release-only hard stops (do not block editorial calibration pass, DO block release_ready).
@@ -180,7 +192,11 @@ METADATA_ONLY_ARTIFACT_TYPES = frozenset({
 })
 
 _URL_RE = re.compile(r"https?://[^\s)\]>\"']+")
-_NUMBER_RE = re.compile(r"(?i)(?:rm\s*[\d,.]+|\d+(?:[.,]\d+)?%|\b\d+(?:[.,]\d+)?\b)")
+_NUMBER_RE = re.compile(
+    r"(?i)(?:(?<![A-Za-z])rm\s*\d+(?:[.,]\d+)*|"
+    r"(?<!\d)\d+(?:[.,]\d+)*%|"
+    r"(?<!\d)\d+(?:[.,]\d+)*(?!\d))"
+)
 _STEP_LINE_RE = re.compile(r"(?m)^\s*\d+\.\s+")
 _INTERNAL_LEAK_RE = re.compile(
     r"(?i)(?:the engine draft was wrong|draf enjin.*salah|<!--\s*internal|TODO:|FIXME:|\[INSERT\b|\[TBD\b)"
@@ -264,7 +280,7 @@ def classify_rubric_applicability(artifact_type, *, risk_level="low"):
             "mode": "escalate",
             "full_article_rubric": False,
             "applicable_controls": ["evidence", "accessibility", "multilingual_parity", "hard_stops", "strategy_owner_escalation"],
-            "note": "Materi berisiko tinggi atau transaksional wajib dieskalasi ke pemilik strategi terkait.",
+            "note": "High-risk or transactional material must be escalated to the relevant strategy owner.",
         }
     if kind in ARTICLE_ARTIFACT_TYPES:
         return {
@@ -272,7 +288,7 @@ def classify_rubric_applicability(artifact_type, *, risk_level="low"):
             "mode": "full_article",
             "full_article_rubric": True,
             "applicable_controls": list(DIMENSION_WEIGHTS),
-            "note": "Rubrik artikel penuh berlaku dengan penyesuaian kecil sesuai format.",
+            "note": "Full article rubric applies with minor format adjustments.",
         }
     if kind in METADATA_ONLY_ARTIFACT_TYPES:
         return {
@@ -280,14 +296,14 @@ def classify_rubric_applicability(artifact_type, *, risk_level="low"):
             "mode": "metadata_only",
             "full_article_rubric": False,
             "applicable_controls": ["evidence", "multilingual_parity", "hard_stops"],
-            "note": "Hanya akurasi/konsistensi bukti, kesetaraan bahasa, dan hard stop yang berlaku.",
+            "note": "Only evidence accuracy/consistency, language parity, and hard stops apply.",
         }
     return {
         "artifact_type": kind,
         "mode": "partial_non_article",
         "full_article_rubric": False,
         "applicable_controls": ["evidence", "accessibility", "multilingual_parity", "hard_stops"],
-        "note": "Artefak nonartikel tidak dinilai penuh dengan rubrik artikel; anchor intent, struktur, dan nilai asli memerlukan rubrik terpisah.",
+        "note": "Non-article artifacts are not scored with the full article rubric; intent, structure, and original value require a separate rubric.",
     }
 
 
@@ -295,20 +311,20 @@ def _intent_default_formula(intent_spec):
     intent_type = (intent_spec.get("intent_type") or "").strip().lower()
     text = " ".join(str(intent_spec.get(k) or "") for k in ("reader_intent", "topic", "format", "goal")).lower()
     if intent_type in {"persuasive", "sales_page", "conversion"} or "sales page" in text:
-        return "PASTOR", "intent persuasif panjang/sales page membutuhkan alur masalah sampai testimoni dan penawaran"
+        return "PASTOR", "long persuasive/sales-page intent requires problem-to-testimony-and-offer flow"
     if intent_type in {"feature_explainer", "product_feature"} or "feature" in text or "fitur" in text:
-        return "FAB", "penjelasan fitur dengan fungsi dan manfaat yang dapat dibuktikan"
+        return "FAB", "feature explanation with verifiable function and benefit"
     if intent_type in {"transformation", "before_after", "how_to_bridge"} or "before and after" in text or "before/after" in text:
-        return "BAB", "memperlihatkan kondisi awal, hasil realistis, dan langkah penghubung"
+        return "BAB", "shows current state, realistic outcome, and bridging steps"
     if intent_type in {"turning_point", "myth_bust", "contrast", "decision_shift"}:
-        return "ABT", "memiliki satu titik balik dari konteks, hambatan, ke langkah berikutnya"
+        return "ABT", "single turning point from context and obstacle to next step"
     if intent_type in {"problem_solution", "checklist", "troubleshooting", "risk_prevention"} or any(
         w in text for w in ("checklist", "senarai semak", "检查清单", "before you sign", "before signing", "sebelum tandatangan", "risk", "risiko")
     ):
-        return "PAS", "masalah jelas dengan dampak proporsional dan solusi checklist praktis"
+        return "PAS", "clear problem with proportionate impact and practical checklist solution"
     if intent_type in {"awareness", "introduction", "discovery"}:
-        return "AIDA", "pengenalan topik dengan tindakan lanjutan yang relevan"
-    return "PAS", "default aman untuk panduan berbasis masalah praktis dan tindakan jelas"
+        return "AIDA", "topic introduction with a relevant follow-up action"
+    return "PAS", "safe default for practical problem-solution guides with clear actions"
 
 
 def _formula_missing_prerequisites(formula_key, intent_spec):
@@ -333,7 +349,7 @@ def select_formula(intent_spec):
         key = str(requested).strip().upper()
         if key not in FORMULAS:
             raise ValueError(f"Unknown formula '{requested}'; allowed: {', '.join(FORMULAS)}")
-        reason = intent_spec.get("formula_reason") or f"dipilih eksplisit sesuai intent: {FORMULAS[key]['when_to_use']}"
+        reason = intent_spec.get("formula_reason") or f"explicitly selected for intent: {FORMULAS[key]['when_to_use']}"
     else:
         key, reason = _intent_default_formula(intent_spec)
 
@@ -344,10 +360,10 @@ def select_formula(intent_spec):
         fallback_order = ("PAS", "BAB", "AIDA", "ABT")
         selected = next(candidate for candidate in fallback_order if not _formula_missing_prerequisites(candidate, intent_spec))
         fallback_reason = (
-            f"Prasyarat {key} belum terpenuhi ({', '.join(missing)}); "
-            f"beralih ke {selected} yang prasyaratnya terpenuhi."
+            f"Prerequisites for {key} are not met ({', '.join(missing)}); "
+            f"falling back to {selected} whose prerequisites are satisfied."
         )
-        reason = f"{reason} (fallback dari {key} ke {selected})"
+        reason = f"{reason} (fallback from {key} to {selected})"
 
     spec = FORMULAS[selected]
     return {
@@ -397,7 +413,7 @@ def validate_evidence_ledger(entries, *, competitor_domains=(), require_reviewer
     for idx, entry in enumerate(entries, 1):
         if not isinstance(entry, dict):
             issues.append(f"entry[{idx}]: must be an object")
-            _add_hard_stop(hard_stops, "HS06", f"Entry bukti #{idx} bukan objek terstruktur.")
+            _add_hard_stop(hard_stops, "HS06", f"Evidence entry #{idx} is not a structured object.")
             continue
         cid = entry.get("claim_id") or f"claim-{idx}"
         claim = str(entry.get("claim") or "").strip()
@@ -424,10 +440,10 @@ def validate_evidence_ledger(entries, *, competitor_domains=(), require_reviewer
             parsed = urlsplit(source_url)
             if parsed.scheme not in {"http", "https"} or not parsed.netloc:
                 issues.append(f"{cid}: invalid source_url '{source_url}'")
-                _add_hard_stop(hard_stops, "HS06", f"{cid}: URL sumber tidak valid ({source_url}).")
+                _add_hard_stop(hard_stops, "HS06", f"{cid}: invalid source URL ({source_url}).")
             elif specific_claim and _is_homepage_url(source_url):
                 issues.append(f"{cid}: homepage-only URL cannot substantiate a specific claim")
-                _add_hard_stop(hard_stops, "HS06", f"{cid}: URL homepage tidak cukup untuk klaim spesifik ({source_url}).")
+                _add_hard_stop(hard_stops, "HS06", f"{cid}: homepage-only URL is insufficient for a specific claim ({source_url}).")
 
         if status == "hypothetical":
             continue
@@ -435,17 +451,17 @@ def validate_evidence_ledger(entries, *, competitor_domains=(), require_reviewer
         if status == "unverified" and material:
             unverified_material.append(cid)
             issues.append(f"{cid}: unverified material claim")
-            _add_hard_stop(hard_stops, "HS01", f"{cid}: klaim material belum terverifikasi ({claim}).")
+            _add_hard_stop(hard_stops, "HS01", f"{cid}: unverified material claim ({claim}).")
         elif status == "verified":
             if not source_url:
                 issues.append(f"{cid}: verified claim missing source_url")
-                _add_hard_stop(hard_stops, "HS06", f"{cid}: klaim bertanda verified tanpa URL sumber.")
+                _add_hard_stop(hard_stops, "HS06", f"{cid}: claim marked verified without source URL.")
             if not accessed_at:
                 issues.append(f"{cid}: verified claim missing accessed_at")
             if category in REGULATED_CLAIM_CATEGORIES and (not effective_date or not jurisdiction):
                 issues.append(f"{cid}: regulated claim missing effective_date or jurisdiction")
-                _add_hard_stop(hard_stops, "HS01", f"{cid}: klaim regulasi tanpa tanggal berlaku atau yurisdiksi.")
-            if require_reviewer and not reviewer:
+                _add_hard_stop(hard_stops, "HS01", f"{cid}: regulated claim missing effective date or jurisdiction.")
+            if require_reviewer and not _is_valid_ledger_reviewer_input(entry.get("reviewer")):
                 missing_reviewers.append(cid)
                 issues.append(f"{cid}: verified claim missing reviewer")
         elif status == "hedged" and material and category in REGULATED_CLAIM_CATEGORIES and not source_url:
@@ -454,7 +470,7 @@ def validate_evidence_ledger(entries, *, competitor_domains=(), require_reviewer
     link_filter = filter_competitor_urls(raw_urls, competitor_domains)
     for bad_url in link_filter["excluded"]:
         issues.append(f"competitor URL excluded from evidence: {bad_url}")
-        _add_hard_stop(hard_stops, "HS06", f"URL kompetitor tidak boleh dipakai sebagai bukti editorial: {bad_url}.")
+        _add_hard_stop(hard_stops, "HS06", f"Competitor URL cannot be used as editorial evidence: {bad_url}.")
 
     return {
         "entry_count": len(entries),
@@ -528,24 +544,24 @@ def inspect_editorial_draft(
         combined = "\n".join(x for x in (loc_title, loc_excerpt, loc_body) if isinstance(x, str))
 
         if not isinstance(loc_title, str) or not loc_title.strip() or not isinstance(loc_body, str) or not loc_body.strip():
-            msg = f"Locale wajib '{loc}' hilang atau kosong."
+            msg = f"Required locale '{loc}' is missing or empty."
             locale_checks[loc]["issues"].append(msg)
             _add_hard_stop(hard_stops, "HS04", msg, locale=loc)
             urls_by_locale[loc] = []
             continue
 
         if "\ufffd" in combined:
-            msg = f"Karakter rusak (U+FFFD) ditemukan pada locale '{loc}'."
+            msg = f"Replacement character (U+FFFD) found in locale '{loc}'."
             locale_checks[loc]["issues"].append(msg)
             _add_hard_stop(hard_stops, "HS04", msg, locale=loc)
 
         if _INTERNAL_LEAK_RE.search(combined) or _PLACEHOLDER_INLINE_RE.search(combined):
-            msg = f"Placeholder atau komentar internal bocor pada locale '{loc}'."
+            msg = f"Placeholder or internal comment leaked in locale '{loc}'."
             locale_checks[loc]["issues"].append(msg)
             _add_hard_stop(hard_stops, "HS04", msg, locale=loc)
 
         if reject_mock_stubs and _MOCK_STUB_RE.search(combined):
-            msg = f"Stub mock [UNVERIFIED] terdeteksi pada keluaran non-mock locale '{loc}'."
+            msg = f"Mock stub [UNVERIFIED] detected in non-mock output for locale '{loc}'."
             locale_checks[loc]["issues"].append(msg)
             _add_hard_stop(hard_stops, "HS04", msg, locale=loc)
 
@@ -553,19 +569,19 @@ def inspect_editorial_draft(
             if lang_key == loc or loc not in {"en", "bm", "zh"}:
                 match = pattern.search(combined)
                 if match:
-                    msg = f"Klaim berlebihan pada '{loc}': '{match.group(0)}'."
+                    msg = f"Overstated claim in '{loc}': '{match.group(0)}'."
                     locale_checks[loc]["issues"].append(msg)
                     _add_hard_stop(hard_stops, "HS02", msg, locale=loc)
 
         if require_disclaimer and loc in _DISCLAIMER_PATTERNS:
             if not _DISCLAIMER_PATTERNS[loc].search(combined):
-                msg = f"Disclaimer bukan nasihat hukum tidak ditemukan pada locale '{loc}'."
+                msg = f"Non-legal-advice disclaimer missing in locale '{loc}'."
                 locale_checks[loc]["issues"].append(msg)
                 _add_hard_stop(hard_stops, "HS09", msg, locale=loc)
 
         tells = check_anti_ai_tells(combined)
         if tells:
-            msg = f"Gaya anti-AI pada '{loc}': {', '.join(tells)}"
+            msg = f"Anti-AI style warning in '{loc}': {', '.join(tells)}"
             locale_checks[loc]["warnings"].append(msg)
             warnings.append(msg)
 
@@ -573,22 +589,22 @@ def inspect_editorial_draft(
             lowered = combined.lower()
             switched = [term for term in _ZH_CODE_SWITCH_TERMS if term in lowered]
             if switched:
-                msg = f"Code-switching EN dalam ZH-MY: {', '.join(switched)}."
+                msg = f"English code-switching in ZH-MY: {', '.join(switched)}."
                 locale_checks[loc]["warnings"].append(msg)
                 warnings.append(msg)
             if "房东" in combined and "屋主" in combined:
-                msg = "Istilah ZH-MY tidak konsisten: mencampur '房东' dan '屋主'."
+                msg = "Inconsistent ZH-MY terminology: mixing '房东' and '屋主'."
                 locale_checks[loc]["warnings"].append(msg)
                 warnings.append(msg)
             if "租客" in combined and re.search(r"(?i)\btenant\b", combined):
-                msg = "Istilah ZH-MY tidak konsisten: mencampur '租客' dan 'tenant'."
+                msg = "Inconsistent ZH-MY terminology: mixing '租客' and 'tenant'."
                 locale_checks[loc]["warnings"].append(msg)
                 warnings.append(msg)
 
         if loc == "bm":
             informal = sorted({m.group(0).lower() for m in _BM_INFORMAL_RE.finditer(combined)})
             if informal:
-                msg = f"Register BM informal terdeteksi: {', '.join(informal)}."
+                msg = f"Informal BM register detected: {', '.join(informal)}."
                 locale_checks[loc]["warnings"].append(msg)
                 warnings.append(msg)
 
@@ -599,30 +615,30 @@ def inspect_editorial_draft(
         locale_checks[loc]["numbers"] = _extract_numbers(loc_body)
 
     # Cross-locale parity checks (step count, numbers, URLs).
-    present_locales = [loc for loc in locales if not any(i.startswith("Locale wajib") for i in locale_checks[loc]["issues"])]
+    present_locales = [loc for loc in locales if not any(i.startswith("Required locale") for i in locale_checks[loc]["issues"])]
     has_cross_locale_conflict = False
     if len(present_locales) > 1:
         step_counts = {loc: locale_checks[loc]["steps"] for loc in present_locales}
         if len(set(step_counts.values())) > 1:
             has_cross_locale_conflict = True
-            _add_hard_stop(hard_stops, "HS03", f"Jumlah langkah bernomor berbeda antar-locale: {step_counts}.")
+            _add_hard_stop(hard_stops, "HS03", f"Numbered step count differs across locales: {step_counts}.")
         url_sets = {loc: sorted(set(locale_checks[loc]["urls"])) for loc in present_locales}
         if len({tuple(v) for v in url_sets.values()}) > 1:
             has_cross_locale_conflict = True
-            _add_hard_stop(hard_stops, "HS03", f"Daftar tautan berbeda antar-locale: {url_sets}.")
+            _add_hard_stop(hard_stops, "HS03", f"Link list differs across locales: {url_sets}.")
         number_sets = {loc: sorted(set(locale_checks[loc]["numbers"])) for loc in present_locales}
         if len({tuple(v) for v in number_sets.values()}) > 1:
             has_cross_locale_conflict = True
-            _add_hard_stop(hard_stops, "HS03", f"Angka/nominal berbeda antar-locale: {number_sets}.")
+            _add_hard_stop(hard_stops, "HS03", f"Numbers/amounts differ across locales: {number_sets}.")
 
     all_body_urls = [u for urls in urls_by_locale.values() for u in urls]
     competitor_audit = filter_competitor_urls(all_body_urls, competitor_domains)
     for bad_url in competitor_audit["excluded"]:
-        _add_hard_stop(hard_stops, "HS06", f"Tautan kompetitor muncul di konten artikel: {bad_url}.")
+        _add_hard_stop(hard_stops, "HS06", f"Competitor link appears in article body: {bad_url}.")
 
     ruumi_audit = _check_ruumi_links(urls_by_locale, expected_ruumi_links)
     for missing in ruumi_audit["missing_expected_ruumi_links"]:
-        warnings.append(f"Tautan Ruumi yang diharapkan tidak ditemukan: {missing}")
+        warnings.append(f"Expected Ruumi link not found: {missing}")
 
     evidence_audit = validate_evidence_ledger(
         evidence_ledger,
@@ -651,6 +667,21 @@ def _normalize_reviewer_token(value):
         return ""
     normalized = unicodedata.normalize("NFKC", value)
     return re.sub(r"\s+", " ", normalized).strip().casefold()
+
+
+def _is_valid_ledger_reviewer_input(value):
+    """Offline input check rejecting blank/placeholder reviewer names (not identity verification)."""
+    norm = _normalize_reviewer_token(value)
+    if not norm:
+        return False
+    if re.fullmatch(r"[\W_]+", norm, flags=re.UNICODE):
+        return False
+    if norm in _INVALID_LEDGER_REVIEWER_NAMES:
+        return False
+    unwrapped = norm.strip("[]<>(){}").strip()
+    if not unwrapped or unwrapped in _INVALID_LEDGER_REVIEWER_NAMES:
+        return False
+    return True
 
 
 def _resolve_alias_map(reviewer_aliases):
@@ -932,7 +963,7 @@ def score_rubric(
 
     all_hard_stops = list(hard_stops)
     if engine_validation_only:
-        _add_hard_stop(all_hard_stops, "HS08", "Validasi engine tidak membuktikan kebenaran fakta atau kesiapan rilis.")
+        _add_hard_stop(all_hard_stops, "HS08", "Engine validation does not prove factual accuracy or release readiness.")
 
     content_hard_stops = [hs for hs in all_hard_stops if hs.get("code") not in RELEASE_ONLY_HARD_STOPS]
 

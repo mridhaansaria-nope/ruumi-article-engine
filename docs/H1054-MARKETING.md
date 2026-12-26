@@ -4,7 +4,7 @@ This document describes the offline local H-1054 implementation added to `ruumi-
 
 ## Architecture (Single Entry Point)
 
-- Skill definition: [`skills/ruumi-marketing/SKILL.md`](../skills/ruumi-marketing/SKILL.md)
+- Skill definition: [`skills/ruumi-arc/SKILL.md`](../skills/ruumi-arc/SKILL.md) (display title: **ruumi-arc — Article Research & Creation**; CLI subcommand `marketing` and runtime output field `"skill": "ruumi-marketing"` preserved for compatibility)
 - Editorial domain contracts: [`src/ruumi_seo_engine/editorial.py`](../src/ruumi_seo_engine/editorial.py)
 - Single entry-point runtime (`Planner -> Writer -> Reviewer`): [`src/ruumi_seo_engine/marketing.py`](../src/ruumi_seo_engine/marketing.py)
 - CLI subcommand:
@@ -33,25 +33,55 @@ This document describes the offline local H-1054 implementation added to `ruumi-
 
 Even when `release_ready` is true in local testing, `auto_publish_activated` remains `False`.
 
-## Regression Fixtures
+## Bundle Contents & Public/Internal Separation
 
-All fixtures live inside the repository with no machine-specific paths or live dependencies:
+The complete offline H-1054 bundle is indexed in [`skills/ruumi-arc/manifest.json`](../skills/ruumi-arc/manifest.json) with SHA-256 digests and visibility labels:
 
-- `tests/fixtures/h1054/rental_checklist_pas.md` — exact copy of the H-1054 PAS passing calibration fixture (`SHA-256: 326fd48d80c6d4a40f4c7faed1067aa87c08a09c780b1b108366a9c09abb7276`). Evaluates to **4.20/5**, `calibration_pass = True`, `release_ready = False` (awaiting native sign-offs, human review, metadata/CMS preview, and 3-reviewer vote).
-- `tests/fixtures/h1054/rental_checklist_pas_package.json` — structured intent, evidence ledger, REIN scores, and open release gates for the passing fixture.
-- `tests/fixtures/h1054/failing_simulation_325.json` — failing baseline simulation (**3.25/5**): unverified LHDN stamp duty rate, overstated legal claims, ZH-MY code-switching, BM informal register, missing disclaimer, and cross-locale mismatch.
+- **Skill entry point & manifest:** [`skills/ruumi-arc/SKILL.md`](../skills/ruumi-arc/SKILL.md), [`skills/ruumi-arc/manifest.json`](../skills/ruumi-arc/manifest.json).
+- **Editorial baseline (internal reference, links relativized):** [`docs/h1054/editorial-baseline.md`](h1054/editorial-baseline.md).
+- **Reviewed BAB v2 example (separated):**
+  - Public article copy only: [`docs/h1054/examples/move-out-bab-v2/public-articles.md`](h1054/examples/move-out-bab-v2/public-articles.md) (`SHA-256: d47cea59f345ef80949322c2bdc450aef7d6e704c6728e5a97d05e9acda640a3`).
+  - Internal review record (do not publish): [`docs/h1054/examples/move-out-bab-v2/internal-review-record.md`](h1054/examples/move-out-bab-v2/internal-review-record.md).
+  - Example index: [`docs/h1054/examples/move-out-bab-v2/README.md`](h1054/examples/move-out-bab-v2/README.md).
+- **Regression fixtures (no machine paths or live dependencies):**
+  - [`tests/fixtures/h1054/rental_checklist_pas.md`](../tests/fixtures/h1054/rental_checklist_pas.md) — exact copy of the H-1054 PAS passing calibration fixture (`SHA-256: 326fd48d80c6d4a40f4c7faed1067aa87c08a09c780b1b108366a9c09abb7276`). Evaluates to **4.20/5**, `calibration_pass = True`, `release_ready = False`.
+  - [`tests/fixtures/h1054/rental_checklist_pas_package.json`](../tests/fixtures/h1054/rental_checklist_pas_package.json) — structured intent, evidence ledger, REIN scores, and open release gates for the PAS fixture.
+  - [`tests/fixtures/h1054/failing_simulation_325.json`](../tests/fixtures/h1054/failing_simulation_325.json) — failing baseline simulation (**3.25/5**): unverified LHDN stamp duty rate, overstated legal claims, ZH-MY code-switching, BM informal register, missing disclaimer, and cross-locale mismatch.
 
-Run all tests from checkout:
+## Distribution, Agent Discovery & Clean-Checkout Quickstart
+
+1. **Proven offline discovery (full bundle + symlink, no copy-only install):** Extract the complete checkout/bundle to `<BUNDLE_ROOT>` and symlink `<BUNDLE_ROOT>/skills/ruumi-arc` into Codex's skill directory (e.g., `ln -s "$BUNDLE_ROOT/skills/ruumi-arc" "$CODEX_SKILLS_DIR/ruumi-arc"`), keeping `<BUNDLE_ROOT>` intact. Resolve relative links (`../../docs/...`, `../../tests/...`) from the symlink's **physical target**. Do **not** copy `skills/ruumi-arc/` alone — it omits `docs/`, `tests/`, and `src/ruumi_seo_engine/`. Other harnesses that do not follow symlinks or resolve relative links from the physical target must point directly to the full `<BUNDLE_ROOT>` checkout.
+2. **Offline CLI execution without `pip`:** Core `marketing` CLI and tests use only the Python 3.14+ standard library. Run from any external working directory via `PYTHONPATH="$REPO_ROOT/src" python3 -m ruumi_seo_engine marketing --request ... --output ...` (no `pip install` needed).
+3. **Optional `pip install -e .` (separate from offline path):** `pyproject.toml` does not vendor a build backend; editable installation requires a PEP 517 build backend (such as `setuptools`) pre-installed locally or fetched online. Do not rely on `pip install -e .` for air-gapped offline runs.
+4. **Run full test suite from checkout:**
 
 ```bash
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
 
-## Explicit Integration Gaps
+5. **Run reproducible offline quickstart (from outside the checkout):** see the explicit commands in [`skills/ruumi-arc/SKILL.md`](../skills/ruumi-arc/SKILL.md#distribution-discovery-installation--quickstart).
+5. **Writer path honesty & mock labeling:**
+   - `--provider mock` outputs `[UNVERIFIED]` stubs only, explicitly labeled `generation.provider="mock"`, `generation.model="mock-offline"`, `generation.is_mock=true`, `generation.origin="mock_offline"`, and blocked from `release_ready` (`mock_offline_not_release_eligible`).
+   - `rental_checklist_pas.md` is a pre-authored calibration fixture (`article_override`).
+   - `move-out-bab-v2/public-articles.md` was drafted directly inside an OpenCode session (`opencode/deepseek-v4.1-flash-free`), **not** by an automated `DahlProvider` run.
+   - The normal automated Writer path for complete live articles is implemented in `DahlProvider.generate_marketing` and verified offline via mocked/loopback HTTP tests; running it live requires an authorized provider endpoint and `--api-key-file` (pricing is unknown to the engine).
+   - Keep **public copy** (`public-articles.md`, `rental_checklist_pas.md`) strictly separate from **QA/internal outputs** (`internal-review-record.md`, JSON run outputs, checkpoints, test logs, and review reports). Do not publish QA/internal records directly to a CMS.
+6. **Per-locale metadata & excerpt evaluation:**
+   - `parse_markdown_trilingual_fixture` skips leading legal-disclaimer paragraphs when extracting localized `excerpt` values while retaining the disclaimer inside each locale `body`.
+   - **`metaTitle` and `metaDesc` remain single strings** in the existing engine contract (`validate_article`).
+     - *Option A (current compatible contract):* keep single primary-language strings in the article JSON and store localized metadata proposals in internal/manifest records (as in `move-out-bab-v2/internal-review-record.md`).
+     - *Option B (CMS contract migration, out of scope):* bump to a versioned schema (`schemaVersion: 2`) updating `validate_article`, providers, `delivery.py`, and the CMS importer together.
+     - *Blocker for Option B:* requires CMS owner confirmation of the target CMS API schema.
 
-1. **46-strategy catalog:** referenced in the plan, not present locally. No strategy IDs or contracts are fabricated; `StrategyCatalogStatus` reports `unavailable_gap`.
-2. **Ruumi Intel API:** not connected locally. `filter_competitor_urls` accepts caller-supplied domains and keeps raw URLs for audit while excluding exact hosts and subdomains from editorial evidence/links.
-3. **LHDN 2026 stamp duty PDF:** not extracted or verified locally.
-4. **Live SERP / Exa / CMS / staging / scheduler / Search Console:** intentionally disabled in this local build.
-5. **Native BM/ZH-MY and human editorial sign-off:** modeled as required release gates; cannot be substituted by automated checks or engine validation.
-6. **GitLab tooling (`glab`):** locally installed, but configured tokens for `gitlab.com` and `gitlab.ruumi.com.my` are currently reported invalid by `glab auth status`.
+## Explicit Integration Gaps & Blocked Assets
+
+1. **46-strategy catalog:** referenced in the plan (`share.orca.dev` external link), not present locally. No strategy IDs or contracts are fabricated; `StrategyCatalogStatus` reports `unavailable_gap`.
+2. **Approved brand assets & design-system JSON:** `ruumi-ux-research/wiki/design-system.json` and an approved brand-voice/logo asset pack are not present in this checkout; only color tokens noted in `docs/WORKFLOW.md` exist here as reference (check current brand guidelines before production).
+3. **Authorized zero-new-cost live LLM provider:** not available locally (`DahlProvider` pricing unknown; no API key file or local inference server bundled).
+4. **Live URL verification from the publishing environment:** no automatic HTTP checks are added in this build; all cited primary-source and Ruumi URLs must be verified from the actual publishing environment prior to release.
+5. **Per-locale `metaTitle`/`metaDesc` CMS schema:** requires CMS owner confirmation before migrating away from single-string engine metadata.
+6. **Ruumi Intel API:** not connected locally. `filter_competitor_urls` accepts caller-supplied domains and keeps raw URLs for audit while excluding exact hosts and subdomains from editorial evidence/links.
+7. **LHDN 2026 stamp duty PDF:** not extracted or verified locally.
+8. **Live SERP / Exa / CMS / staging / scheduler / Search Console:** intentionally disabled in this local build.
+9. **Native BM/ZH-MY, human editorial sign-off (`HS07`), and reviewer identity:** modeled as required release gates; ledger reviewer validation is strictly an offline input check rejecting blank/placeholder names (`TBD`, `placeholder`, `pending`, `none`, `null`, etc.), **not** cryptographic or organizational identity verification. Cannot be substituted by automated checks, offline panel runs, or engine validation.
+10. **GitLab tooling (`glab`):** locally installed, but configured tokens for `gitlab.com` and `gitlab.ruumi.com.my` are currently reported invalid by `glab auth status`.
