@@ -694,6 +694,307 @@ def _build_revision_instructions(inspection, rubric, vote_result, package_digest
     return instructions
 
 
+def _filter_persona_hard_stops(inspection, persona_spec):
+    focused_codes = set(persona_spec["focus_hard_stops"])
+    return [hs for hs in (inspection.get("hard_stops") or ()) if hs.get("code") in focused_codes]
+
+
+def _build_persona_revision_instructions(persona_id, focused_hard_stops, *, package_digest_mismatch, evidence_ledger_mismatch, inspection):
+    items = []
+    if package_digest_mismatch:
+        items.append({
+            "priority": "blocker",
+            "target": "package_version",
+            "code": "DIGEST_MISMATCH",
+            "action": "Versi paket berubah; buat ulang paket dan evaluasi ulang ketiga persona pada digest yang sama.",
+        })
+    if evidence_ledger_mismatch:
+        items.append({
+            "priority": "blocker",
+            "target": "evidence_ledger",
+            "code": "LEDGER_MISMATCH",
+            "action": "Samakan evidence_ledger pada brief dan package sebelum penilaian ulang.",
+        })
+    for hs in focused_hard_stops:
+        items.append({
+            "priority": "hard_stop",
+            "target": hs.get("locale") or "all_locales",
+            "code": hs.get("code"),
+            "action": f"Tutup {hs.get('code')}: {hs.get('detail')}",
+        })
+    if persona_id == "independent_editorial_reviewer" and not inspection.get("engine_contract_valid"):
+        err = inspection.get("engine_contract_error")
+        if err:
+            items.append({
+                "priority": "contract",
+                "target": "engine_contract",
+                "code": "CONTRACT_INVALID",
+                "action": f"Perbaiki kontrak artikel: {err}",
+            })
+    if persona_id == "evidence_and_risk_reviewer":
+        for missing_url in (inspection.get("ruumi_links") or {}).get("missing_expected_ruumi_links") or ():
+            items.append({
+                "priority": "advisory",
+                "target": "ruumi_links",
+                "code": "MISSING_RUUMI_LINK",
+                "action": f"Tambahkan tautan Ruumi terverifikasi pada bagian relevan: {missing_url}",
+            })
+    if persona_id == "multilingual_parity_reviewer":
+        for loc, check in (inspection.get("locale_checks") or {}).items():
+            for warn in check.get("warnings") or ():
+                if loc in {"bm", "zh"}:
+                    items.append({
+                        "priority": "advisory",
+                        "target": loc,
+                        "code": "LOCALE_QUALITY",
+                        "action": warn,
+                    })
+    return items
+
+
+def orchestrate_three_reviewers(
+    package_snapshot,
+    *,
+    computed_digest,
+    inspection,
+    package_digest_mismatch=False,
+    evidence_ledger_mismatch=False,
+    reviewer_fns=None,
+):
+    """Run all three independent Reviewer personas on distinct briefs and isolated package snapshots.
+
+    Automated offline checks and external persona callbacks never auto-approve release voting
+    or substitute for human/native sign-offs.
+    """
+    callbacks = {}
+    if reviewer_fns is not None:
+        if not isinstance(reviewer_fns, dict):
+            raise ValueError("reviewer_fns must be a mapping of persona_id -> callable")
+        unknown = sorted(set(reviewer_fns) - set(REVIEWER_PERSONAS))
+        if unknown:
+            raise ValueError(f"Unknown reviewer persona(s) in reviewer_fns: {', '.join(unknown)}")
+        for pid, fn in reviewer_fns.items():
+            if not callable(fn):
+                raise ValueError(f"reviewer_fns['{pid}'] must be callable")
+            callbacks[pid] = fn
+
+    authority_template = {
+        "scope": "editorial_assessment_only",
+        "publisher_authorized": False,
+        "can_publish_to_cms": False,
+        "can_modify_schedule": False,
+        "can_override_vote_policy": False,
+    }
+
+    personas_output = {}
+    for pid, spec in REVIEWER_PERSONAS.items():
+        persona_brief = build_reviewer_brief(
+            package_snapshot,
+            computed_digest=computed_digest,
+            persona_id=pid,
+        )
+        focused_hs = _filter_persona_hard_stops(inspection, spec)
+        persona_instructions = _build_persona_revision_instructions(
+            pid,
+            focused_hs,
+            package_digest_mismatch=package_digest_mismatch,
+            evidence_ledger_mismatch=evidence_ledger_mismatch,
+            inspection=inspection,
+        )
+
+        # Focused evidence payload per persona role.
+        if pid == "evidence_and_risk_reviewer":
+            domain_evidence = {
+                "evidence_audit": copy.deepcopy(inspection.get("evidence_audit")),
+                "ruumi_links": copy.deepcopy(inspection.get("ruumi_links")),
+                "competitor_filter": copy.deepcopy(inspection.get("competitor_filter")),
+                "has_unverified_material_claim": bool(inspection.get("has_unverified_material_claim")),
+            }
+        elif pid == "multilingual_parity_reviewer":
+            domain_evidence = {
+                "locale_checks": copy.deepcopy(inspection.get("locale_checks")),
+                "has_cross_locale_conflict": bool(inspection.get("has_cross_locale_conflict")),
+            }
+        else:
+            domain_evidence = {
+                "engine_contract_valid": bool(inspection.get("engine_contract_valid")),
+                "engine_contract_error": inspection.get("engine_contract_error"),
+                "warnings": list(inspection.get("warnings") or ()),
+                "formula": copy.deepcopy(package_snapshot["brief"].get("formula")),
+            }
+
+        callback = callbacks.get(pid)
+        callback_status = None
+        callback_error = None
+        external_assessment = None
+        returned_digest_mismatch = False
+        returned_brief_digest_mismatch = False
+        callback_response_valid = True
+        callback_validation_errors = []
+
+        if callback is not None:
+            execution_mode = "external_callback"
+            try:
+                raw_out = callback(copy.deepcopy(persona_brief), copy.deepcopy(package_snapshot))
+                external_assessment = copy.deepcopy(raw_out)
+                callback_status = "completed"
+                raw_decision = ""
+                if not isinstance(external_assessment, dict) or not external_assessment:
+                    callback_response_valid = False
+                    returned_digest_mismatch = True
+                    returned_brief_digest_mismatch = True
+                    callback_validation_errors.append("callback_response_not_nonempty_object")
+                    assessment_status = "rejected_invalid_response"
+                else:
+                    ext_pkg_digest = external_assessment.get("package_digest")
+                    if not isinstance(ext_pkg_digest, str) or not ext_pkg_digest.strip():
+                        callback_response_valid = False
+                        returned_digest_mismatch = True
+                        callback_validation_errors.append("callback_package_digest_missing_or_invalid")
+                    elif ext_pkg_digest != computed_digest:
+                        callback_response_valid = False
+                        returned_digest_mismatch = True
+                        callback_validation_errors.append("callback_package_digest_mismatch")
+
+                    ext_brief_digest = external_assessment.get("reviewer_brief_digest")
+                    if not isinstance(ext_brief_digest, str) or not ext_brief_digest.strip():
+                        callback_response_valid = False
+                        returned_brief_digest_mismatch = True
+                        callback_validation_errors.append("callback_reviewer_brief_digest_missing_or_invalid")
+                    elif ext_brief_digest != persona_brief["reviewer_brief_digest"]:
+                        callback_response_valid = False
+                        returned_brief_digest_mismatch = True
+                        callback_validation_errors.append("callback_reviewer_brief_digest_mismatch")
+
+                    if "decision" in external_assessment:
+                        raw_dec_val = external_assessment.get("decision")
+                        if not isinstance(raw_dec_val, str) or raw_dec_val.strip().lower() not in {
+                            "approve",
+                            "reject",
+                            "hold",
+                            "request_changes",
+                            "needs_human_review",
+                        }:
+                            callback_response_valid = False
+                            callback_validation_errors.append("callback_invalid_decision")
+                        else:
+                            raw_decision = raw_dec_val.strip().lower()
+
+                    if returned_digest_mismatch:
+                        assessment_status = "rejected_digest_mismatch"
+                    elif returned_brief_digest_mismatch:
+                        assessment_status = "rejected_brief_digest_mismatch"
+                    elif not callback_response_valid:
+                        assessment_status = "rejected_invalid_response"
+                    elif package_digest_mismatch or evidence_ledger_mismatch:
+                        assessment_status = "hold_package_mismatch"
+                    elif focused_hs or (pid == "independent_editorial_reviewer" and not inspection.get("engine_contract_valid")):
+                        assessment_status = "hold_issues_found"
+                    elif raw_decision:
+                        assessment_status = f"callback_{raw_decision}"
+                    else:
+                        assessment_status = "callback_completed_awaiting_explicit_vote"
+            except Exception as exc:
+                callback_status = "error"
+                callback_error = f"{type(exc).__name__}: {str(exc)[:200]}"
+                callback_response_valid = False
+                callback_validation_errors.append("callback_raised_exception")
+                assessment_status = "error_blocked"
+        else:
+            execution_mode = "automated_offline_checks"
+            if package_digest_mismatch or evidence_ledger_mismatch:
+                assessment_status = "hold_package_mismatch"
+            elif focused_hs or (pid == "independent_editorial_reviewer" and not inspection.get("engine_contract_valid")):
+                assessment_status = "hold_issues_found"
+            else:
+                assessment_status = "checks_clean_awaiting_independent_vote"
+
+        personas_output[pid] = {
+            "persona_id": pid,
+            "role_title": spec["role_title"],
+            "mandate": spec["mandate"],
+            "independence_rule": spec["independence_rule"],
+            "authority": dict(authority_template),
+            "focus_dimensions": list(spec["focus_dimensions"]),
+            "focus_hard_stops": list(spec["focus_hard_stops"]),
+            "reviewer_brief_digest": persona_brief["reviewer_brief_digest"],
+            "reviewer_brief": persona_brief,
+            "package_digest": computed_digest,
+            "snapshot_digest": computed_digest,
+            "execution_mode": execution_mode,
+            "callback_status": callback_status,
+            "callback_error": callback_error,
+            "callback_response_valid": callback_response_valid,
+            "callback_validation_errors": callback_validation_errors,
+            "returned_digest_mismatch": returned_digest_mismatch,
+            "returned_brief_digest_mismatch": returned_brief_digest_mismatch,
+            "assessment_status": assessment_status,
+            "focused_hard_stops": focused_hs,
+            "domain_evidence": domain_evidence,
+            "external_assessment": external_assessment,
+            "revision_instructions": persona_instructions,
+            # Hard invariants: automated/callback persona runs are never human sign-offs or auto-approvals.
+            "counts_as_human_signoff": False,
+            "auto_approved": False,
+        }
+
+    brief_digests = {entry["reviewer_brief_digest"] for entry in personas_output.values()}
+    all_digests_match = all(
+        entry["package_digest"] == computed_digest
+        and not entry["returned_digest_mismatch"]
+        and not entry["returned_brief_digest_mismatch"]
+        for entry in personas_output.values()
+    )
+    all_callback_errors = [
+        pid for pid, entry in personas_output.items() if entry["callback_status"] == "error"
+    ]
+    invalid_callbacks = [
+        pid
+        for pid, entry in personas_output.items()
+        if entry["execution_mode"] == "external_callback" and not entry["callback_response_valid"]
+    ]
+    all_callbacks_valid = not invalid_callbacks
+    callback_count = sum(1 for entry in personas_output.values() if entry["execution_mode"] == "external_callback")
+    if callback_count == 0:
+        panel_mode = "automated_offline_panel"
+        mode_note = (
+            "Ketiga persona dijalankan di atas satu mesin inspeksi lokal deterministik yang dibagi ke tiga brief/view "
+            "peran (bukan tiga LLM live terpisah dan bukan tiga reviewer manusia independen). Hasil ini tidak "
+            "melakukan auto-approval voting rilis dan tidak menggantikan sign-off manusia."
+        )
+    elif callback_count == len(REVIEWER_PERSONAS):
+        panel_mode = "external_callback_panel"
+        mode_note = (
+            "Ketiga persona dijalankan melalui callback terisolasi pada snapshot identik; hasil tetap terikat digest, "
+            "tidak melakukan auto-approval, dan tidak menggantikan sign-off manusia."
+        )
+    else:
+        panel_mode = "mixed_panel"
+        mode_note = (
+            "Sebagian persona memakai callback eksternal dan sebagian pemeriksaan offline terisolasi; tidak melakukan "
+            "auto-approval dan tidak menggantikan sign-off manusia."
+        )
+
+    return {
+        "panel_mode": panel_mode,
+        "expected_reviewers": RELEASE_VOTE_EXPECTED_REVIEWERS,
+        "quorum": RELEASE_VOTE_QUORUM,
+        "package_digest": computed_digest,
+        "all_digests_match": all_digests_match,
+        "all_briefs_distinct": len(brief_digests) == len(REVIEWER_PERSONAS),
+        "all_publisher_unauthorized": all(
+            not entry["authority"]["publisher_authorized"] for entry in personas_output.values()
+        ),
+        "callback_errors": all_callback_errors,
+        "invalid_callbacks": invalid_callbacks,
+        "all_callbacks_valid": all_callbacks_valid,
+        "auto_approval_applied": False,
+        "counts_as_human_signoff": False,
+        "note": mode_note,
+        "personas": personas_output,
+    }
+
+
 def review_marketing_package(
     package,
     *,
@@ -704,8 +1005,9 @@ def review_marketing_package(
     reviewer_aliases=None,
     reviewer_persona_id="independent_editorial_reviewer",
     reviewer_fn=None,
+    reviewer_fns=None,
 ):
-    """Reviewer stage: explicit persona brief, automated checks, recomputed digest, rubric, fixed 2-of-3 voting."""
+    """Reviewer stage: 3 independent persona briefs on isolated snapshots, automated checks, rubric, fixed 2-of-3 voting."""
     pilot = pilot_config or PilotConfig()
     ctx = _validate_release_context_policy(release_context)
     package_snapshot = copy.deepcopy(package)
@@ -714,25 +1016,29 @@ def review_marketing_package(
     cfg = package_snapshot["config"]
     evidence_ledger = package_snapshot["evidence_ledger"]
 
+    if reviewer_persona_id not in REVIEWER_PERSONAS:
+        raise ValueError(f"Unknown reviewer persona '{reviewer_persona_id}'; allowed: {', '.join(REVIEWER_PERSONAS)}")
+
+    callbacks = {}
+    if reviewer_fns is not None:
+        if not isinstance(reviewer_fns, dict):
+            raise ValueError("reviewer_fns must be a mapping of persona_id -> callable")
+        callbacks.update(reviewer_fns)
+    if reviewer_fn is not None:
+        if reviewer_persona_id in callbacks:
+            raise ValueError(f"duplicate callback supplied for persona '{reviewer_persona_id}'")
+        callbacks[reviewer_persona_id] = reviewer_fn
+
     stored_digest = package_snapshot.get("package_digest")
     computed_digest = compute_package_digest(article, brief, evidence_ledger, config=cfg)
     evidence_ledger_mismatch = "evidence_ledger" in brief and brief["evidence_ledger"] != evidence_ledger
     package_digest_mismatch = bool(
         (stored_digest is not None and stored_digest != computed_digest) or evidence_ledger_mismatch
     )
-    reviewer_brief = build_reviewer_brief(
-        package_snapshot,
-        computed_digest=computed_digest,
-        persona_id=reviewer_persona_id,
-    )
-    external_reviewer_assessment = (
-        reviewer_fn(copy.deepcopy(reviewer_brief), copy.deepcopy(package_snapshot))
-        if reviewer_fn is not None
-        else None
-    )
     merged_aliases = _merge_reviewer_aliases(reviewer_aliases, ctx.get("reviewer_aliases"))
 
     generation = package_snapshot.get("generation") or {}
+    is_mock_origin = generation.get("origin") == "mock_offline" or bool(generation.get("is_mock"))
     reject_mock_stubs = generation.get("origin") == "live_provider"
     inspection = inspect_editorial_draft(
         article,
@@ -748,6 +1054,18 @@ def review_marketing_package(
         require_ledger_reviewer=bool(ctx.get("evidence_ledger_reviewed", False)),
         reject_mock_stubs=reject_mock_stubs,
     )
+
+    three_reviewer_panel = orchestrate_three_reviewers(
+        package_snapshot,
+        computed_digest=computed_digest,
+        inspection=inspection,
+        package_digest_mismatch=package_digest_mismatch,
+        evidence_ledger_mismatch=evidence_ledger_mismatch,
+        reviewer_fns=callbacks or None,
+    )
+    primary_persona = three_reviewer_panel["personas"][reviewer_persona_id]
+    reviewer_brief = primary_persona["reviewer_brief"]
+    external_reviewer_assessment = primary_persona["external_assessment"]
 
     votes = ctx.get("votes")
     vote_result = None
@@ -790,12 +1108,29 @@ def review_marketing_package(
             if evidence_ledger_mismatch:
                 rubric["release_blockers"].append("evidence_ledger_mismatch")
             rubric["release_ready"] = False
+        if is_mock_origin:
+            rubric["release_blockers"].append("mock_offline_not_release_eligible")
+            rubric["release_ready"] = False
+        if not three_reviewer_panel["all_digests_match"]:
+            rubric["release_blockers"].append("reviewer_panel_digest_mismatch")
+            rubric["release_ready"] = False
+        if three_reviewer_panel["callback_errors"]:
+            rubric["release_blockers"].append("reviewer_panel_callback_error")
+            rubric["release_ready"] = False
+        if not three_reviewer_panel["all_callbacks_valid"]:
+            rubric["release_blockers"].append("reviewer_panel_invalid_callback_response")
+            rubric["release_ready"] = False
 
     revision_round = int(brief.get("revision_round", 0))
     max_rounds = pilot.max_auto_revision_rounds
     if rubric is None:
-        decision = "needs_rubric_scoring" if inspection["automated_checks_clean"] else (
-            "hold_for_human" if revision_round >= max_rounds else "revise"
+        decision = (
+            "needs_rubric_scoring"
+            if inspection["automated_checks_clean"]
+            and three_reviewer_panel["all_callbacks_valid"]
+            and three_reviewer_panel["all_digests_match"]
+            and not three_reviewer_panel["callback_errors"]
+            else ("hold_for_human" if revision_round >= max_rounds else "revise")
         )
         calibration_pass = False
         release_ready = False
@@ -838,6 +1173,7 @@ def review_marketing_package(
         "reviewer_brief_digest": reviewer_brief["reviewer_brief_digest"],
         "reviewer_brief": reviewer_brief,
         "external_reviewer_assessment": external_reviewer_assessment,
+        "three_reviewer_panel": three_reviewer_panel,
         "locale_assessments": inspection["locale_checks"],
         "evidence_summary": {
             "evidence_audit": inspection["evidence_audit"],
@@ -907,6 +1243,7 @@ def run_marketing_skill(
     reviewer_aliases=None,
     reviewer_persona_id="independent_editorial_reviewer",
     reviewer_fn=None,
+    reviewer_fns=None,
 ):
     """Single entry point for H-1054 Marketing skill: Planner -> Writer -> Reviewer."""
     pilot = pilot_config or PilotConfig()
@@ -931,6 +1268,7 @@ def run_marketing_skill(
         reviewer_aliases=reviewer_aliases,
         reviewer_persona_id=reviewer_persona_id,
         reviewer_fn=reviewer_fn,
+        reviewer_fns=reviewer_fns,
     )
     return {
         "run_id": f"h1054-{uuid4().hex[:12]}",
@@ -963,7 +1301,7 @@ def run_marketing_skill(
             "46-strategy catalog not available locally (no strategy IDs fabricated).",
             "Ruumi Intel API not connected (competitor exclusion relies on supplied domains).",
             "LHDN Stamp Act PDF rates not verified locally.",
-            "Offline CLI execution builds one independent_editorial_reviewer brief (listing peer mandates) and has not yet executed three independent reviewer personas.",
+            "Three-reviewer orchestration runs isolated persona briefs and offline checks on the same digest without auto-approval; live LLM persona execution requires an authorized zero-new-cost provider.",
             "Live SERP, Exa, CMS private drafts, staging E2E, scheduler, and Search Console are not activated.",
             "Native BM/ZH-MY sign-off and manual human fact-check remain required for release_ready.",
         ],

@@ -1099,7 +1099,16 @@ class H1054WriterIntegrationTests(unittest.TestCase):
             pkg["brief"]["risk_level"] = "high"
             pkg["config"]["strict_humanizer"] = True
             pkg["evidence_ledger"][0]["claim"] = "Tampered ledger via closure"
-            return {"status": "mutated_inputs_and_returned"}
+            return {
+                "status": "mutated_inputs_and_returned",
+                "package_digest": original_digest,
+                "reviewer_brief_digest": reviewer_brief_arg_digest,
+            }
+
+        from ruumi_seo_engine.marketing import build_reviewer_brief
+        reviewer_brief_arg_digest = build_reviewer_brief(
+            pkg, computed_digest=original_digest, persona_id="independent_editorial_reviewer"
+        )["reviewer_brief_digest"]
 
         review = review_marketing_package(
             pkg,
@@ -1123,6 +1132,319 @@ class H1054WriterIntegrationTests(unittest.TestCase):
         self.assertTrue(review["calibration_pass"])
         self.assertTrue(review["release_ready"])
         self.assertFalse(review["auto_publish_activated"])
+
+
+class H1054ThreeReviewerOrchestrationTests(unittest.TestCase):
+    def _ready_ctx(self, digest):
+        return {
+            "multilingual": True,
+            "metadata_preview_verified": True,
+            "evidence_ledger_reviewed": True,
+            "mandatory_checks_complete": True,
+            "native_bm_signoff": {"reviewer": "native-bm-reviewer", "date": "2026-12-26"},
+            "native_zh_signoff": {"reviewer": "native-zh-reviewer", "date": "2026-12-26"},
+            "human_review": {"reviewer": "editor-lead", "manual_fact_check_completed": True},
+            "engine_validation_only": False,
+            "deadline_reached": True,
+            "votes": [
+                {"reviewer": "rev-1", "decision": "approve", "package_digest": digest},
+                {"reviewer": "rev-2", "decision": "approve", "package_digest": digest},
+                {"reviewer": "rev-3", "decision": "reject", "package_digest": digest},
+            ],
+        }
+
+    def test_offline_three_reviewer_panel_distinct_briefs_and_no_auto_approval(self):
+        meta, _, article = _load_passing_fixture()
+        result = run_marketing_skill(
+            meta["intent_request"],
+            article_override=article,
+            dimension_scores=meta["dimension_scores"],
+            release_context=meta["release_context"],
+        )
+        panel = result["review"]["three_reviewer_panel"]
+        self.assertEqual(panel["panel_mode"], "automated_offline_panel")
+        self.assertEqual(panel["expected_reviewers"], 3)
+        self.assertEqual(panel["quorum"], 2)
+        self.assertTrue(panel["all_briefs_distinct"])
+        self.assertTrue(panel["all_digests_match"])
+        self.assertTrue(panel["all_publisher_unauthorized"])
+        self.assertFalse(panel["auto_approval_applied"])
+        self.assertFalse(panel["counts_as_human_signoff"])
+        self.assertEqual(panel["callback_errors"], [])
+        self.assertEqual(
+            set(panel["personas"]),
+            {"independent_editorial_reviewer", "evidence_and_risk_reviewer", "multilingual_parity_reviewer"},
+        )
+        for pid, entry in panel["personas"].items():
+            self.assertEqual(entry["persona_id"], pid)
+            self.assertEqual(entry["package_digest"], result["review"]["computed_package_digest"])
+            self.assertEqual(entry["execution_mode"], "automated_offline_checks")
+            self.assertEqual(entry["assessment_status"], "checks_clean_awaiting_independent_vote")
+            self.assertFalse(entry["counts_as_human_signoff"])
+            self.assertFalse(entry["auto_approved"])
+            self.assertFalse(entry["authority"]["publisher_authorized"])
+        self.assertIsNone(result["review"]["vote_result"])
+        self.assertFalse(result["review"]["release_ready"])
+
+    def test_failing_fixture_routes_hard_stops_to_matching_personas(self):
+        data = _load_failing_fixture()
+        result = run_marketing_skill(
+            data["intent_request"],
+            article_override=data["article_override"],
+            dimension_scores=data["dimension_scores"],
+            release_context=data["release_context"],
+        )
+        personas = result["review"]["three_reviewer_panel"]["personas"]
+        ev_codes = {hs["code"] for hs in personas["evidence_and_risk_reviewer"]["focused_hard_stops"]}
+        ml_codes = {hs["code"] for hs in personas["multilingual_parity_reviewer"]["focused_hard_stops"]}
+        self.assertTrue({"HS01", "HS02", "HS06", "HS09"}.issubset(ev_codes))
+        self.assertEqual(personas["evidence_and_risk_reviewer"]["assessment_status"], "hold_issues_found")
+        self.assertIn("HS03", ml_codes)
+        self.assertEqual(personas["multilingual_parity_reviewer"]["assessment_status"], "hold_issues_found")
+
+    def test_three_callback_personas_receive_isolated_snapshots_and_cannot_auto_approve_or_sign_off(self):
+        meta, _, article = _load_passing_fixture()
+        brief = plan_marketing_brief(meta["intent_request"])
+        pkg = write_marketing_package(brief, article_override=article)
+        digest = pkg["package_digest"]
+        seen = {}
+
+        def make_cb(pid, mutate=False):
+            def cb(persona_brief, package_snap):
+                seen[pid] = {
+                    "brief_digest": persona_brief["reviewer_brief_digest"],
+                    "package_copy": json.loads(json.dumps(package_snap)),
+                }
+                if mutate:
+                    package_snap["article"]["body"]["en"] = "TAMPERED BY PEER"
+                    package_snap["evidence_ledger"].clear()
+                    persona_brief["voting_policy_boundary"]["quorum"] = 1
+                    persona_brief["persona"]["publisher_authorization"] = True
+                return {
+                    "decision": "approve",
+                    "package_digest": digest,
+                    "reviewer_brief_digest": persona_brief["reviewer_brief_digest"],
+                    "counts_as_human_signoff": True,
+                    "publisher_authorized": True,
+                }
+            return cb
+
+        callbacks = {
+            "independent_editorial_reviewer": make_cb("independent_editorial_reviewer", mutate=True),
+            "evidence_and_risk_reviewer": make_cb("evidence_and_risk_reviewer"),
+            "multilingual_parity_reviewer": make_cb("multilingual_parity_reviewer"),
+        }
+        review = review_marketing_package(
+            pkg,
+            dimension_scores=meta["dimension_scores"],
+            release_context=meta["release_context"],
+            reviewer_fns=callbacks,
+        )
+        panel = review["three_reviewer_panel"]
+        self.assertEqual(panel["panel_mode"], "external_callback_panel")
+        self.assertTrue(panel["all_briefs_distinct"])
+        self.assertTrue(panel["all_digests_match"])
+        self.assertTrue(panel["all_publisher_unauthorized"])
+        self.assertFalse(panel["auto_approval_applied"])
+        self.assertFalse(panel["counts_as_human_signoff"])
+
+        # Peer personas saw identical untampered snapshots.
+        self.assertEqual(
+            seen["evidence_and_risk_reviewer"]["package_copy"],
+            seen["multilingual_parity_reviewer"]["package_copy"],
+        )
+        self.assertEqual(len({v["brief_digest"] for v in seen.values()}), 3)
+
+        # Callbacks returning approve + forged flags still cannot auto-approve or bypass human gates.
+        self.assertIsNone(review["vote_result"])
+        self.assertFalse(review["release_ready"])
+        self.assertTrue(review["calibration_pass"])
+        for entry in panel["personas"].values():
+            self.assertEqual(entry["assessment_status"], "callback_approve")
+            self.assertFalse(entry["counts_as_human_signoff"])
+            self.assertFalse(entry["auto_approved"])
+            self.assertFalse(entry["authority"]["publisher_authorized"])
+
+    def test_callback_digest_mismatch_and_error_block_release(self):
+        meta, _, article = _load_passing_fixture()
+        brief = plan_marketing_brief(meta["intent_request"])
+        pkg = write_marketing_package(brief, article_override=article)
+        digest = pkg["package_digest"]
+
+        # Mismatched returned package_digest.
+        bad_digest_review = review_marketing_package(
+            pkg,
+            dimension_scores=meta["dimension_scores"],
+            release_context=self._ready_ctx(digest),
+            reviewer_fns={
+                "evidence_and_risk_reviewer": lambda b, p: {
+                    "decision": "approve",
+                    "package_digest": "wrong-digest",
+                    "reviewer_brief_digest": b["reviewer_brief_digest"],
+                }
+            },
+        )
+        panel = bad_digest_review["three_reviewer_panel"]
+        self.assertEqual(panel["panel_mode"], "mixed_panel")
+        self.assertFalse(panel["all_digests_match"])
+        self.assertEqual(
+            panel["personas"]["evidence_and_risk_reviewer"]["assessment_status"],
+            "rejected_digest_mismatch",
+        )
+        self.assertIn("reviewer_panel_digest_mismatch", bad_digest_review["rubric"]["release_blockers"])
+        self.assertFalse(bad_digest_review["release_ready"])
+
+        # Mismatched returned reviewer_brief_digest.
+        bad_brief_review = review_marketing_package(
+            pkg,
+            dimension_scores=meta["dimension_scores"],
+            release_context=self._ready_ctx(digest),
+            reviewer_fns={
+                "multilingual_parity_reviewer": lambda b, p: {
+                    "decision": "approve",
+                    "package_digest": digest,
+                    "reviewer_brief_digest": "wrong-brief-digest",
+                }
+            },
+        )
+        self.assertFalse(bad_brief_review["three_reviewer_panel"]["all_digests_match"])
+        self.assertEqual(
+            bad_brief_review["three_reviewer_panel"]["personas"]["multilingual_parity_reviewer"]["assessment_status"],
+            "rejected_brief_digest_mismatch",
+        )
+        self.assertFalse(bad_brief_review["release_ready"])
+
+        # Callback raising exception fails closed.
+        def boom(b, p):
+            raise RuntimeError("timeout")
+
+        err_review = review_marketing_package(
+            pkg,
+            dimension_scores=meta["dimension_scores"],
+            release_context=self._ready_ctx(digest),
+            reviewer_fns={"independent_editorial_reviewer": boom},
+        )
+        self.assertEqual(err_review["three_reviewer_panel"]["callback_errors"], ["independent_editorial_reviewer"])
+        self.assertIn("reviewer_panel_callback_error", err_review["rubric"]["release_blockers"])
+        self.assertFalse(err_review["release_ready"])
+
+    def test_invalid_empty_or_unbound_callback_responses_hold_release_on_otherwise_ready_package(self):
+        meta, _, article = _load_passing_fixture()
+        brief = plan_marketing_brief(meta["intent_request"])
+        pkg = write_marketing_package(brief, article_override=article)
+        digest = pkg["package_digest"]
+
+        # Baseline control: valid bound structured response allows release_ready when all other gates pass.
+        valid_review = review_marketing_package(
+            pkg,
+            dimension_scores=meta["dimension_scores"],
+            release_context=self._ready_ctx(digest),
+            reviewer_fns={
+                "independent_editorial_reviewer": lambda b, p: {
+                    "decision": "approve",
+                    "package_digest": digest,
+                    "reviewer_brief_digest": b["reviewer_brief_digest"],
+                }
+            },
+        )
+        self.assertTrue(valid_review["three_reviewer_panel"]["all_callbacks_valid"])
+        self.assertTrue(valid_review["three_reviewer_panel"]["all_digests_match"])
+        self.assertTrue(valid_review["release_ready"])
+        self.assertFalse(valid_review["auto_publish_activated"])
+
+        # Empty, non-object, invalid decision, or missing/blank/non-string bindings must ALL hold release.
+        bad_cases = [
+            ("none", lambda b, p: None, "rejected_invalid_response"),
+            ("empty_str", lambda b, p: "", "rejected_invalid_response"),
+            ("empty_dict", lambda b, p: {}, "rejected_invalid_response"),
+            ("str", lambda b, p: "approve", "rejected_invalid_response"),
+            ("list", lambda b, p: ["approve"], "rejected_invalid_response"),
+            ("int", lambda b, p: 123, "rejected_invalid_response"),
+            ("missing_both", lambda b, p: {"decision": "approve"}, "rejected_digest_mismatch"),
+            ("missing_pkg_digest", lambda b, p: {"decision": "approve", "reviewer_brief_digest": b["reviewer_brief_digest"]}, "rejected_digest_mismatch"),
+            ("blank_pkg_digest", lambda b, p: {"decision": "approve", "package_digest": "   ", "reviewer_brief_digest": b["reviewer_brief_digest"]}, "rejected_digest_mismatch"),
+            ("non_str_pkg_digest", lambda b, p: {"decision": "approve", "package_digest": 999, "reviewer_brief_digest": b["reviewer_brief_digest"]}, "rejected_digest_mismatch"),
+            ("missing_brief_digest", lambda b, p: {"decision": "approve", "package_digest": digest}, "rejected_brief_digest_mismatch"),
+            ("blank_brief_digest", lambda b, p: {"decision": "approve", "package_digest": digest, "reviewer_brief_digest": ""}, "rejected_brief_digest_mismatch"),
+            ("non_str_brief_digest", lambda b, p: {"decision": "approve", "package_digest": digest, "reviewer_brief_digest": None}, "rejected_brief_digest_mismatch"),
+            ("invalid_decision", lambda b, p: {"decision": "maybe", "package_digest": digest, "reviewer_brief_digest": b["reviewer_brief_digest"]}, "rejected_invalid_response"),
+        ]
+        for label, cb, expected_status in bad_cases:
+            with self.subTest(case=label):
+                rev = review_marketing_package(
+                    pkg,
+                    dimension_scores=meta["dimension_scores"],
+                    release_context=self._ready_ctx(digest),
+                    reviewer_fns={"evidence_and_risk_reviewer": cb},
+                )
+                panel = rev["three_reviewer_panel"]
+                entry = panel["personas"]["evidence_and_risk_reviewer"]
+                self.assertFalse(panel["all_callbacks_valid"])
+                self.assertEqual(panel["invalid_callbacks"], ["evidence_and_risk_reviewer"])
+                self.assertEqual(entry["assessment_status"], expected_status)
+                self.assertFalse(entry["counts_as_human_signoff"])
+                self.assertFalse(entry["auto_approved"])
+                self.assertIn("reviewer_panel_invalid_callback_response", rev["rubric"]["release_blockers"])
+                self.assertFalse(rev["release_ready"])
+                self.assertFalse(rev["auto_publish_activated"])
+
+    def test_mock_offline_output_never_becomes_release_ready_even_with_votes(self):
+        meta, _, _ = _load_passing_fixture()
+        brief = plan_marketing_brief(meta["intent_request"])
+        mock_pkg = write_marketing_package(brief)  # MockContentProvider
+        digest = mock_pkg["package_digest"]
+        review = review_marketing_package(
+            mock_pkg,
+            dimension_scores=meta["dimension_scores"],
+            release_context=self._ready_ctx(digest),
+        )
+        self.assertTrue(mock_pkg["generation"]["is_mock"])
+        self.assertIn("mock_offline_not_release_eligible", review["rubric"]["release_blockers"])
+        self.assertFalse(review["release_ready"])
+        self.assertFalse(review["auto_publish_activated"])
+
+    def test_reviewer_fns_validation_guards(self):
+        meta, _, article = _load_passing_fixture()
+        brief = plan_marketing_brief(meta["intent_request"])
+        pkg = write_marketing_package(brief, article_override=article)
+        with self.assertRaises(ValueError):
+            review_marketing_package(pkg, reviewer_fns={"fake_persona": lambda b, p: {}})
+        with self.assertRaises(ValueError):
+            review_marketing_package(pkg, reviewer_fns={"evidence_and_risk_reviewer": "not-callable"})
+        with self.assertRaises(ValueError):
+            review_marketing_package(
+                pkg,
+                reviewer_fn=lambda b, p: {},
+                reviewer_fns={"independent_editorial_reviewer": lambda b, p: {}},
+            )
+
+    def test_cli_marketing_includes_three_reviewer_panel_offline(self):
+        meta, _, article = _load_passing_fixture()
+        payload = {
+            "intent_request": meta["intent_request"],
+            "article_override": article,
+            "dimension_scores": meta["dimension_scores"],
+            "release_context": meta["release_context"],
+        }
+        with tempfile.TemporaryDirectory() as d:
+            req = Path(d) / "req.json"
+            out = Path(d) / "out.json"
+            req.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+            proc = subprocess.run(
+                [sys.executable, "-m", "ruumi_seo_engine", "marketing", "--request", str(req), "--output", str(out)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            result = json.loads(out.read_text(encoding="utf-8"))
+            panel = result["review"]["three_reviewer_panel"]
+            self.assertEqual(panel["panel_mode"], "automated_offline_panel")
+            self.assertTrue(panel["all_briefs_distinct"])
+            self.assertTrue(panel["all_digests_match"])
+            self.assertTrue(panel["all_publisher_unauthorized"])
+            self.assertFalse(panel["auto_approval_applied"])
+            self.assertFalse(panel["counts_as_human_signoff"])
+            self.assertFalse(result["review"]["release_ready"])
 
 
 if __name__ == "__main__":

@@ -79,4 +79,4 @@ PYTHONPATH=src python3 -m ruumi_seo_engine marketing \
 - LHDN Stamp Act / 2026 rates PDF is not extracted/verified locally.
 - Live SERP, Exa, CMS private drafts, staging E2E, scheduler, and Search Console are not activated.
 - Native BM/ZH-MY sign-off and manual human fact-check cannot be automated by this skill.
-- Offline CLI execution currently builds one `independent_editorial_reviewer` brief (with all three peer mandates listed) and does not yet execute three independent reviewer personas automatically.
+- Offline CLI runs execute `orchestrate_three_reviewers` in `automated_offline_panel` mode: three distinct persona briefs and isolated snapshots run over **one deterministic local inspection engine** (not three independently prompted live LLMs and not three independent human reviewers), with no auto-approval and no human sign-off substitution. External callback responses must return a non-empty object bound to the exact `package_digest` and `reviewer_brief_digest` or release is held.
