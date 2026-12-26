@@ -1,0 +1,114 @@
+{
+  "fixture_name": "h1054-rental-checklist-ruumi-links",
+  "markdown_fixture": "rental_checklist_pas.md",
+  "expected_sha256": "326fd48d80c6d4a40f4c7faed1067aa87c08a09c780b1b108366a9c09abb7276",
+  "category_note": "Synthetic example UUID from examples/allowlist.json for offline regression testing only.",
+  "intent_request": {
+    "reader_intent": "Penyewa di Malaysia yang akan menandatangani perjanjian sewa rumah",
+    "intent_type": "checklist",
+    "artifact_type": "checklist",
+    "risk_level": "low",
+    "audience": "Penyewa di Malaysia (first-time / prospective tenants)",
+    "decision_stage": "before_signing",
+    "useful_action": "Gunakan tujuh langkah checklist dan contoh mesej sebelum menandatangani perjanjian",
+    "primary_keyword": "renting a home in malaysia",
+    "preferred_formula": "PAS",
+    "formula_reason": "Masalah jelas (terlepas butiran perjanjian), kesan hipotetis proporsional (noda sofa), dan solusi checklist tujuh langkah.",
+    "seed_queries": [
+      "renting a home in malaysia checklist",
+      "senarai semak sewa rumah malaysia sebelum tandatangan",
+      "马来西亚租房签合约前检查清单"
+    ],
+    "locales": ["en", "bm", "zh"],
+    "categoryId": "550e8400-e29b-41d4-a716-446655440000",
+    "body_format": "markdown",
+    "require_disclaimer": true,
+    "expected_ruumi_links": [
+      "https://ruumi.com.my/user-guide",
+      "https://ruumi.com.my/property"
+    ],
+    "evidence_ledger": [
+      {
+        "claim_id": "C1",
+        "claim": "Ruumi User Guide under Rental Agreement covers Signing the Agreement and Signed and Downloading.",
+        "category": "product_guide",
+        "source_title": "Ruumi User Guide",
+        "source_url": "https://ruumi.com.my/user-guide",
+        "accessed_at": "2026-12-26",
+        "jurisdiction": "MY",
+        "verification_status": "verified",
+        "material": true,
+        "specific_claim": true,
+        "reviewer": "REIN",
+        "notes": "Verified via Orca Browser in baseline; appears on step 7 across EN/BM/ZH-MY."
+      },
+      {
+        "claim_id": "C2",
+        "claim": "Ruumi Property Search page lists rental properties in Malaysia (Find Rentals in Malaysia).",
+        "category": "product_guide",
+        "source_title": "Ruumi Property Search",
+        "source_url": "https://ruumi.com.my/property",
+        "accessed_at": "2026-12-26",
+        "jurisdiction": "MY",
+        "verification_status": "verified",
+        "material": false,
+        "specific_claim": true,
+        "reviewer": "REIN",
+        "notes": "Verified via Orca Browser in baseline; localized CTA target across all locales."
+      },
+      {
+        "claim_id": "C3",
+        "claim": "Hypothetical sofa stain example illustrating why move-in inventory records should be specific and dated.",
+        "category": "hypothetical_example",
+        "source_title": "Hypothetical editorial scenario",
+        "source_url": "",
+        "verification_status": "hypothetical",
+        "material": false,
+        "specific_claim": false,
+        "notes": "Not a customer story or legal finding."
+      },
+      {
+        "claim_id": "C4",
+        "claim": "Checklist steps can be checked directly against draft tenancy agreement, unit condition, inventory, and payment receipts.",
+        "category": "operational_advice",
+        "source_title": "Editorial checklist verification",
+        "source_url": "",
+        "verification_status": "hedged",
+        "material": false,
+        "specific_claim": false,
+        "notes": "Contains no stamp duty rates or legal validity claims."
+      }
+    ]
+  },
+  "article_meta": {
+    "slug": "renting-a-home-in-malaysia-7-things-to-check-before-you-sign",
+    "categoryId": "550e8400-e29b-41d4-a716-446655440000",
+    "metaTitle": "Renting a home in Malaysia: 7 checks before you sign",
+    "metaDesc": "Practical pre-signing tenancy checklist in EN, BM Malaysia, and ZH-MY Simplified with a sample message and Ruumi guide links.",
+    "schemaType": "ARTICLE"
+  },
+  "dimension_scores": {
+    "intent": 5,
+    "evidence": 4,
+    "original_value": 4,
+    "readability": 4,
+    "seo_geo_aeo": 4,
+    "multilingual": 4
+  },
+  "expected_weighted_score": 4.2,
+  "baseline_review_notes": {
+    "scorer": "REIN",
+    "ai_preliminary_bm_ref": "msg_0a501064ca6d",
+    "ai_preliminary_zh_ref": "msg_fb147e2a1c14",
+    "status": "calibration_pass_only_not_release_ready"
+  },
+  "release_context": {
+    "multilingual": true,
+    "metadata_preview_verified": false,
+    "evidence_ledger_reviewed": false,
+    "native_bm_signoff": null,
+    "native_zh_signoff": null,
+    "human_review": null,
+    "engine_validation_only": false
+  }
+}
