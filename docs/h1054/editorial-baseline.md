@@ -1,6 +1,6 @@
 # Baseline editorial H-1054
 
-**Draf untuk kalibrasi.** Dokumen ini menggabungkan riset DeepSeek V4.1 Flash Free, diakses lewat Orca Browser pada 26 Desember 2026, dengan aturan formula copywriting untuk skill Marketing. Berkas ini dibundel dari area draf Marketing dengan tautan internal relatif (SHA-256 sumber asli: `f605c48b80c48390ed218b995b3cbf2abf3a3e276286999c773ed7e786484bf5`).
+**Draf untuk kalibrasi.** Dokumen ini menggabungkan riset DeepSeek V4.1 Flash Free, diakses lewat Orca Browser pada 26 Desember 2026, dengan aturan formula copywriting untuk skill Marketing. Berkas ini dibundel dari area draf Marketing dengan tautan internal relatif (SHA-256 sumber asli: `c540dc9b848f5b6f000d6db3ea1230d037244ed848553432f87a74e536268f34`).
 
 ## Aturan penulisan untuk skill Marketing
 
@@ -52,6 +52,33 @@ Gunakan satu formula utama per artikel. Untuk checklist sewa simulasi, PAS adala
 | Koreksi dari v1 | HS03 tertangani. Foto akhir setelah pembersihan dan sebelum serah kunci, video opsional, konfirmasi tertulis dan lokasi serah terima setara di ketiga bahasa. |
 | Sumber | MAYA memeriksa relevansi tautan panduan Ruumi (M1) dan pencarian properti (M2) terhadap ledger REIN, tanpa mengecek ulang URL secara langsung. |
 | Status rilis | Belum siap. HS07 menunggu pemeriksaan fakta manusia. Paket CMS final dan digest, pratinjau metadata, ledger yang terikat ke versi final, sign-off native BM dan ZH-MY, voting independen 2 dari 3, dan otorisasi Publisher masih terbuka. |
+
+### Contoh lulus v3 · Inventori PAS dan analisis biaya ABT
+
+MAYA menilai kedua snapshot dengan persona `independent_editorial_reviewer`, rubrik H-1054, dan ledger Planner. Permintaan Orca `msg_f17133ce0925`, balasan `msg_7ff4b595c177`. Keenam versi bahasa lulus kalibrasi editorial AI.
+
+| Artikel | SHA-256 naskah yang dinilai | EN | BM Malaysia | ZH-MY Simplified |
+|---|---|---:|---:|---:|
+| [Checklist inventori PAS v3](examples/move-in-inventory-pas-v3/public-articles.md) | `d0c49e9b0d0190a42395a1835f64f31b5856667f2c122f40d3486692a03ec0ec` | 4,00 | 3,85 | 4,00 |
+| [Analisis biaya ABT v3](examples/rental-total-cost-abt-v3/public-articles.md) | `8cd71ee7db5c10a70394c799b2accf99018b7ff4ec53db7402636953f7e0853b` | 4,15 | 4,00 | 4,00 |
+
+- **Inventori:** HS03 ditutup setelah instruksi pemeriksaan tandas, label Rental Agreement, dan contoh inventori diselaraskan. Catatan penerimaan dipisahkan dari persetujuan atas isi.
+- **Biaya:** HS02 ditutup setelah generalisasi diganti dengan kesimpulan bersyarat. MAYA memeriksa bahwa biaya perjalanan RM80 menghasilkan seri pada skenario Rapid Bulanan dengan utilitas B RM205. Pada skenario My50 dengan utilitas B RM160, biaya perjalanan RM25 menghasilkan seri. Angka skenario bersifat hipotetis.
+- **Asal draf:** penulisan langsung di OpenCode DeepSeek V4.1 Flash Free dengan brief Writer H-1054 (bukan run otomatis `DahlProvider`). Pemeriksaan otomatis offline dan perubahan editorial tercatat dalam [catatan review v3](examples/v3-internal-review-notes.md).
+- **Status rilis:** belum siap. HS07, pemeriksaan sumber dan preview CMS final, sign-off native BM/ZH-MY, ledger yang terikat ke digest final, voting independen 2 dari 3, dan otorisasi Publisher masih terbuka.
+
+### Revisi editorial pasca eksperimen · P01-A-editorial-v2 (Inventori PAS)
+
+[Naskah publik P01-A-editorial-v2 (identik byte)](examples/p01-a-editorial-v2/public-articles.md) ([catatan review internal](examples/p01-a-editorial-v2/internal-review-record.md), [indeks contoh](examples/p01-a-editorial-v2/README.md)). Ini adalah **revisi editorial pasca eksperimen** atas Kondisi A (`outputs/P01-A-rerun.md`, SHA-256 `608bbd07f59a9d19045dc647a8ec0eb2d91ed39d2b4e0817da70889e1332f15b`), bukan run eksperimen baru, bukan run ulang model, dan bukan run otomatis `DahlProvider`. Raw trace, tangkapan browser mentah, dan berkas JSON ledger 65 KB tidak dibundel.
+
+| Bukti | Catatan |
+|---|---|
+| Versi & SHA-256 | `30,759` byte; SHA-256 `d4c4e7fe456f29e6db03ef361a8aa2cbefd77c674a71a044f39b0ccb2fb4535b` (salinan identik byte dari `P01-A-editorial-v2.md`). |
+| Review ulang MAYA | Referensi Orca `msg_157ed3587b36` dan `msg_26631f634af2`. Skor: EN **4,40/5**, BM Malaysia **4,40/5**, ZH-MY Simplified **4,40/5** (lulus kalibrasi AI pasca revisi). |
+| Skor blind A/B asli (utuh) | Perbandingan blind eksternal MAYA (`msg_f04affb7fc4f` / `msg_5a75119c1baf`) tidak diubah: Kondisi A (`ruumi-arc`, label `Y`) EN **4,00**, BM **3,85**, ZH-MY **3,85** (`Revise`); Kondisi B (kontrol tanpa skill, label `X`) EN **3,25**, BM **3,25**, ZH-MY **3,25** (`Revise`). |
+| Hard stop | **HS03 tertutup** (langkah 6 terbatas lokasi/akses stopcock dan panel elektrik tanpa uji fungsi; bacaan meter dikirim hanya bila diminta; langkah 4 larang uji kelengkapan rusak; ringkasan & langkah 10 selaras dokumen terpisah dalam folder sama). **HS07 tetap terbuka.** |
+| Ledger portabel | E1 (`https://ruumi.com.my/user-guide`: `"Rental Agreement"`, `"Signing the Agreement"`, `"Signed and Downloading"`) dan E2 (`https://ruumi.com.my/property`: `"Find Rentals in Malaysia"`) diperiksa label produk via Orca Browser `2026-12-27` (cek baseline sebelumnya `2026-12-26`); E3 hipotetis; E4/E5 saran operasional ter-hedge. |
+| Status rilis | **Belum siap.** HS07 (pemeriksaan fakta manusia), sign-off native BM/ZH-MY, verifikasi sumber dan preview CMS final, ledger terikat ke digest final, voting independen 2 dari 3, dan otorisasi Publisher masih terbuka. |
 
 ## 3. Rujukan primer terverifikasi
 

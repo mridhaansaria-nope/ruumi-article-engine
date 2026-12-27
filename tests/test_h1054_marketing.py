@@ -1458,7 +1458,7 @@ class H1054BundleIntegrityTests(unittest.TestCase):
         self.assertEqual(manifest["skill_name"], "ruumi-arc")
         self.assertEqual(manifest["entry_point"], "skills/ruumi-arc/SKILL.md")
         self.assertTrue((repo_root / manifest["entry_point"]).is_file())
-        self.assertGreaterEqual(len(manifest["assets"]), 14)
+        self.assertGreaterEqual(len(manifest["assets"]), 22)
 
         machine_path_re = re.compile(r"/home/|/Users/|/root/")
         for entry in manifest["assets"]:
@@ -1509,6 +1509,132 @@ class H1054BundleIntegrityTests(unittest.TestCase):
             set(inspection["ruumi_links"]["verified_in_baseline"]),
             {"https://ruumi.com.my/user-guide", "https://ruumi.com.my/property"},
         )
+
+    def test_v3_examples_public_internal_separation_and_editorial_checks(self):
+        repo_root = Path(__file__).resolve().parent.parent
+        cases = [
+            (
+                repo_root / "docs" / "h1054" / "examples" / "move-in-inventory-pas-v3" / "public-articles.md",
+                23677,
+                "d0c49e9b0d0190a42395a1835f64f31b5856667f2c122f40d3486692a03ec0ec",
+                ["https://ruumi.com.my/user-guide", "https://ruumi.com.my/property"],
+            ),
+            (
+                repo_root / "docs" / "h1054" / "examples" / "rental-total-cost-abt-v3" / "public-articles.md",
+                35165,
+                "8cd71ee7db5c10a70394c799b2accf99018b7ff4ec53db7402636953f7e0853b",
+                ["https://ruumi.com.my/property"],
+            ),
+        ]
+        for pub_path, expected_bytes, expected_sha256, expected_links in cases:
+            with self.subTest(path=pub_path.relative_to(repo_root).as_posix()):
+                raw = pub_path.read_bytes()
+                self.assertEqual(len(raw), expected_bytes)
+                self.assertEqual(hashlib.sha256(raw).hexdigest(), expected_sha256)
+                text = raw.decode("utf-8")
+                for forbidden in (
+                    "Internal Review Record",
+                    "Internal only",
+                    "PUBLIC-BODY-START",
+                    "msg_f17133ce0925",
+                    "msg_7ff4b595c177",
+                    "/tmp/opencode",
+                ):
+                    self.assertNotIn(forbidden, text)
+
+                sections = parse_markdown_trilingual_fixture(text)
+                article = {
+                    "title": {loc: sections[loc]["title"] for loc in ("en", "bm", "zh")},
+                    "body": {loc: sections[loc]["body"] for loc in ("en", "bm", "zh")},
+                    "excerpt": {loc: sections[loc]["excerpt"] for loc in ("en", "bm", "zh")},
+                }
+                inspection = inspect_editorial_draft(
+                    article,
+                    locales=("en", "bm", "zh"),
+                    require_disclaimer=True,
+                    expected_ruumi_links=expected_links,
+                )
+                self.assertTrue(inspection["automated_checks_clean"], inspection["hard_stops"])
+                self.assertEqual(inspection["hard_stops"], [])
+                self.assertEqual(set(inspection["ruumi_links"]["verified_in_baseline"]), set(expected_links))
+                self.assertEqual(inspection["ruumi_links"]["missing_expected_ruumi_links"], [])
+                self.assertEqual(inspection["ruumi_links"]["unregistered_ruumi_links"], [])
+                for loc in ("en", "bm", "zh"):
+                    self.assertEqual(inspection["locale_checks"][loc]["warnings"], [])
+
+        notes_text = (repo_root / "docs" / "h1054" / "examples" / "v3-internal-review-notes.md").read_text(encoding="utf-8")
+        self.assertNotIn("/tmp/opencode", notes_text)
+        self.assertIn("msg_f17133ce0925", notes_text)
+        self.assertIn("msg_7ff4b595c177", notes_text)
+        self.assertIn("not release-ready", notes_text)
+
+    def test_p01_a_editorial_v2_public_internal_separation_and_editorial_checks(self):
+        repo_root = Path(__file__).resolve().parent.parent
+        ex_dir = repo_root / "docs" / "h1054" / "examples" / "p01-a-editorial-v2"
+        pub_path = ex_dir / "public-articles.md"
+        raw = pub_path.read_bytes()
+        self.assertEqual(len(raw), 30759)
+        self.assertEqual(
+            hashlib.sha256(raw).hexdigest(),
+            "d4c4e7fe456f29e6db03ef361a8aa2cbefd77c674a71a044f39b0ccb2fb4535b",
+        )
+        text = raw.decode("utf-8")
+        for forbidden in (
+            "Internal only",
+            "Internal Review Record",
+            "msg_157ed3587b36",
+            "msg_26631f634af2",
+            "msg_f04affb7fc4f",
+            "msg_5a75119c1baf",
+            "/tmp/h1054",
+            "stdout.jsonl",
+        ):
+            self.assertNotIn(forbidden, text)
+
+        expected_links = ["https://ruumi.com.my/user-guide", "https://ruumi.com.my/property"]
+        sections = parse_markdown_trilingual_fixture(text)
+        article = {
+            "title": {loc: sections[loc]["title"] for loc in ("en", "bm", "zh")},
+            "body": {loc: sections[loc]["body"] for loc in ("en", "bm", "zh")},
+            "excerpt": {loc: sections[loc]["excerpt"] for loc in ("en", "bm", "zh")},
+        }
+        inspection = inspect_editorial_draft(
+            article,
+            locales=("en", "bm", "zh"),
+            require_disclaimer=True,
+            expected_ruumi_links=expected_links,
+        )
+        self.assertTrue(inspection["automated_checks_clean"], inspection["hard_stops"])
+        self.assertEqual(inspection["hard_stops"], [])
+        self.assertEqual(set(inspection["ruumi_links"]["verified_in_baseline"]), set(expected_links))
+        self.assertEqual(inspection["ruumi_links"]["missing_expected_ruumi_links"], [])
+        self.assertEqual(inspection["ruumi_links"]["unregistered_ruumi_links"], [])
+        for loc in ("en", "bm", "zh"):
+            self.assertEqual(inspection["locale_checks"][loc]["warnings"], [])
+
+        # Confirm raw traces / browser captures / full 65 KB ledger are not bundled.
+        bundled_names = sorted(p.name for p in ex_dir.iterdir())
+        self.assertEqual(bundled_names, ["README.md", "internal-review-record.md", "public-articles.md"])
+
+        rec_text = (ex_dir / "internal-review-record.md").read_text(encoding="utf-8")
+        for required in (
+            "msg_157ed3587b36",
+            "msg_26631f634af2",
+            "4.40/5",
+            "HS03",
+            "HS07",
+            "Post-experiment editorial revision",
+            "msg_f04affb7fc4f",
+            "msg_5a75119c1baf",
+            "4.00",
+            "3.85",
+            "3.25",
+            "not release-ready",
+            "https://ruumi.com.my/user-guide",
+            "https://ruumi.com.my/property",
+        ):
+            self.assertIn(required, rec_text)
+        self.assertNotIn("/tmp/h1054", rec_text)
 
     def test_hs03_cjk_numbers_trailing_period_decimals_and_confirm_word(self):
         # 1) CJK-adjacent numbers 850 vs 900 must trigger HS03.
@@ -1592,6 +1718,11 @@ class H1054BundleIntegrityTests(unittest.TestCase):
             repo_root / "docs" / "h1054" / "editorial-baseline.md",
             repo_root / "docs" / "h1054" / "examples" / "move-out-bab-v2" / "README.md",
             repo_root / "docs" / "h1054" / "examples" / "move-out-bab-v2" / "internal-review-record.md",
+            repo_root / "docs" / "h1054" / "examples" / "move-in-inventory-pas-v3" / "README.md",
+            repo_root / "docs" / "h1054" / "examples" / "rental-total-cost-abt-v3" / "README.md",
+            repo_root / "docs" / "h1054" / "examples" / "v3-internal-review-notes.md",
+            repo_root / "docs" / "h1054" / "examples" / "p01-a-editorial-v2" / "README.md",
+            repo_root / "docs" / "h1054" / "examples" / "p01-a-editorial-v2" / "internal-review-record.md",
             repo_root / "skills" / "ruumi-arc" / "SKILL.md",
         ]
         link_re = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
