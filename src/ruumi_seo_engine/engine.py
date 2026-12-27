@@ -289,6 +289,49 @@ class DahlProvider:
         article["categoryId"] = cluster["categoryId"]
         return article
 
+    def generate_marketing(self, writer_instruction, writer_prompt, cluster, config):
+        """Generate a complete multilingual marketing article from a Planner/Writer brief."""
+        if not valid_category(cluster.get("categoryId"), config.category_allowlist):
+            raise ValueError("Invalid category")
+        if not isinstance(writer_instruction, str) or not writer_instruction.strip():
+            raise ValueError("writer_instruction must be a non-empty string")
+        if not isinstance(writer_prompt, dict):
+            raise ValueError("writer_prompt must be a dict")
+        if not self.model:
+            models = self.list_models()
+            if not models:
+                raise ValueError("No Dahl models available")
+            self.model = models[0]
+        instruction = writer_instruction
+        if config.anti_ai_style or config.humanizer_enabled:
+            if ANTI_AI_STYLE_RULES.strip() not in instruction:
+                instruction += ANTI_AI_STYLE_RULES
+        article = self._chat_json(instruction, writer_prompt)
+        if config.humanizer_enabled and config.humanizer_authorized:
+            polish_instruction = (
+                "Rewrite the draft article JSON fields (title, body, excerpt, metaTitle, metaDesc) to remove any remaining AI writing tells "
+                "while preserving all facts, disclaimers, Ruumi URLs, step counts, numbers, languages/locales, body_format, and primary keyword meaning. "
+                "Return only a JSON object with title, body, excerpt, metaTitle, metaDesc. "
+                "title, body and excerpt must be objects containing exactly the requested locales and nonempty strings. "
+                "metaTitle and metaDesc must be single nonempty strings (not locale objects)."
+                + ANTI_AI_STYLE_RULES
+            )
+            polish_prompt = {
+                "primary_keyword": writer_prompt.get("primary_keyword", ""),
+                "formula": writer_prompt.get("formula"),
+                "verified_ruumi_links": writer_prompt.get("verified_ruumi_links", []),
+                "require_disclaimer": writer_prompt.get("require_disclaimer", True),
+                "locales": list(config.locales),
+                "body_format": config.body_format,
+                "draft": {k: article.get(k) for k in ("title", "body", "excerpt", "metaTitle", "metaDesc")},
+            }
+            polished = self._chat_json(polish_instruction, polish_prompt)
+            for key in ("title", "body", "excerpt", "metaTitle", "metaDesc"):
+                if key in polished:
+                    article[key] = polished[key]
+        article["categoryId"] = cluster["categoryId"]
+        return article
+
 
 def validate_article(record, primary_keyword, locales, allowlist, body_format, strict_humanizer=False):
     if set(record) != {"slug", "title", "body", "excerpt", "categoryId", "metaTitle", "metaDesc", "schemaType"}:

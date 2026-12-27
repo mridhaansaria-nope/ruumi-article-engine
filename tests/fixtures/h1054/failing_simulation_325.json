@@ -1,0 +1,78 @@
+{
+  "fixture_name": "h1054-failing-simulation-325",
+  "source_reference": "h1054-editorial-baseline.md section 8",
+  "intent_request": {
+    "reader_intent": "Tenancy agreement checklist for first-time tenants in Malaysia",
+    "intent_type": "checklist",
+    "artifact_type": "checklist",
+    "risk_level": "low",
+    "audience": "Penyewa pertama kali di Malaysia",
+    "decision_stage": "before_signing",
+    "useful_action": "Check tenancy agreement terms before signing",
+    "primary_keyword": "tenancy agreement checklist malaysia",
+    "preferred_formula": "PAS",
+    "locales": ["en", "bm", "zh"],
+    "categoryId": "550e8400-e29b-41d4-a716-446655440000",
+    "body_format": "markdown",
+    "require_disclaimer": true,
+    "expected_ruumi_links": [
+      "https://ruumi.com.my/user-guide",
+      "https://ruumi.com.my/property"
+    ],
+    "evidence_ledger": [
+      {
+        "claim_id": "S1",
+        "claim": "Kadar duti setem 2026 ialah RM1 bagi setiap RM250 sewa tahunan.",
+        "category": "legal_regulatory",
+        "source_title": "Secondary blog article (not verified against primary LHDN PDF)",
+        "source_url": "https://www.hasil.gov.my/",
+        "accessed_at": "2026-12-26",
+        "jurisdiction": "MY",
+        "verification_status": "unverified",
+        "material": true,
+        "specific_claim": true,
+        "notes": "LHDN Stamp Act PDF not extracted; homepage URL is insufficient for a specific tax rate."
+      }
+    ]
+  },
+  "article_override": {
+    "slug": "tenancy-agreement-checklist-malaysia-10-things",
+    "title": {
+      "en": "Tenancy Agreement Checklist in Malaysia: 10 Things to Check Before You Sign",
+      "bm": "Senarai Semak Perjanjian Sewa Rumah di Malaysia: 10 Perkara Sebelum Tandatangan",
+      "zh": "马来西亚租房合约签署前检查清单：10个要确认的事项"
+    },
+    "excerpt": {
+      "en": "The only checklist you need before signing.",
+      "bm": "Ini satu-satunya senarai semak yang anda perlukan.",
+      "zh": "这是签署租房合约前唯一需要的检查清单。"
+    },
+    "body": {
+      "en": "This is the only checklist you need before signing. A tenancy agreement is not legally binding unless stamped. Stamp duty 2026 is RM1 per RM250 annual rent.\n\n1. Check parties.\n2. Check rent.",
+      "bm": "Ini satu-satunya senarai semak yang anda perlukan. Perjanjian sewa hanya sah selepas dicop LHDN. Kadar duti setem 2026 ialah RM1 bagi setiap RM250 sewa tahunan. Ni penting untuk penyewa baru.\n\n1. Semak pihak.",
+      "zh": "在property agent见证下签Tenancy Agreement并支付Security Deposit。房东和屋主都要核对。印花税按年租金计算 RM1 / RM250。这是唯一的清单。\n\n1. 核对签约双方。"
+    },
+    "categoryId": "550e8400-e29b-41d4-a716-446655440000",
+    "metaTitle": "Tenancy Agreement Checklist Malaysia",
+    "metaDesc": "The only checklist you need before signing a Malaysian tenancy agreement.",
+    "schemaType": "ARTICLE"
+  },
+  "dimension_scores": {
+    "intent": 4,
+    "evidence": 2,
+    "original_value": 3,
+    "readability": 4,
+    "seo_geo_aeo": 4,
+    "multilingual": 3
+  },
+  "expected_weighted_score": 3.25,
+  "release_context": {
+    "multilingual": true,
+    "metadata_preview_verified": false,
+    "evidence_ledger_reviewed": false,
+    "native_bm_signoff": null,
+    "native_zh_signoff": null,
+    "human_review": null,
+    "engine_validation_only": true
+  }
+}
